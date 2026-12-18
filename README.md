@@ -1,0 +1,32 @@
+# ScratchPad
+
+A desktop app for capturing project ideas before they become a full prompt:
+a title, a body, any attachments you drop in, a status, a priority and the
+project it belongs to — all kept in a local SQLite database.
+
+Built with Kotlin and Compose Multiplatform for macOS, Linux and Windows.
+
+See [STARTUP.md](STARTUP.md) for the full specification and milestones.
+
+## Requirements
+
+- JDK 21
+- Nothing else: `./gradlew` downloads Gradle, Kotlin and Compose.
+
+## Build, test, run
+
+```sh
+./gradlew test                 # unit tests + offscreen UI tests
+./gradlew :desktopApp:run      # start the app
+```
+
+Set `SCRATCHPAD_HOME=/some/dir` to use a separate data folder (database and
+attachments) instead of the platform default.
+
+## Data location
+
+| OS      | Folder                                      |
+|---------|---------------------------------------------|
+| macOS   | `~/Library/Application Support/ScratchPad/` |
+| Windows | `%APPDATA%\ScratchPad\`                     |
+| Linux   | `$XDG_DATA_HOME/scratchpad/` (`~/.local/share/scratchpad/`) |

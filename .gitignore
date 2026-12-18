@@ -1,0 +1,23 @@
+# Gradle / Kotlin
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+.kotlin/
+local.properties
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.fleet/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local data used while trying the app
+scratchpad-data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
