@@ -13,6 +13,14 @@ import androidx.compose.ui.input.key.type
 
 val isMac: Boolean = System.getProperty("os.name").lowercase().contains("mac")
 
+/** Whether the Mac keymap applies; tests override it to cover both keymaps. */
+val LocalMac = androidx.compose.runtime.compositionLocalOf { isMac }
+
+/** Cmd-Shift-C on macOS, Ctrl-Shift-C elsewhere: copies the open item. */
+fun isCopyShortcut(e: KeyEvent, mac: Boolean = isMac): Boolean =
+    e.type == KeyEventType.KeyDown && e.key == Key.C && e.isShiftPressed &&
+        (if (mac) e.isMetaPressed else e.isCtrlPressed)
+
 enum class NavShortcut { BACK, FORWARD }
 
 /** Alt+Left/Right on Windows and Linux, Cmd+[ / Cmd+] on macOS. */
@@ -46,7 +54,7 @@ fun navShortcut(key: Key, down: Boolean, alt: Boolean, meta: Boolean, mac: Boole
 fun isAppShortcut(e: KeyEvent, mac: Boolean = isMac): Boolean {
     if (navShortcut(e, mac) != null) return true
     if (mac) return e.isMetaPressed
-    return e.isCtrlPressed && (e.key == Key.N || e.key == Key.F)
+    return e.isCtrlPressed && (e.key == Key.N || e.key == Key.F || isCopyShortcut(e, mac))
 }
 
 /** Maps a Compose key event to the platform-independent [scratchpad.shared.keys.KeyInput]. */

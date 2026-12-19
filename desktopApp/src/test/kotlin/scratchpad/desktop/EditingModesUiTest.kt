@@ -1,0 +1,142 @@
+package scratchpad.desktop
+
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.test.withKeysDown
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.performTextInput
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import scratchpad.shared.copy.CopyFormatter
+import scratchpad.shared.data.DatabaseFactory
+import scratchpad.shared.nav.NavStateRepository
+import scratchpad.shared.repo.ItemRepository
+import scratchpad.shared.repo.ProjectRepository
+import scratchpad.shared.repo.StatusRepository
+import scratchpad.shared.settings.EditingMode
+import scratchpad.shared.settings.SettingsRepository
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+@OptIn(ExperimentalTestApi::class)
+class EditingModesUiTest {
+    private class Fixture {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val dir = Files.createTempDirectory("scratchpad-test").toFile()
+        val db = DatabaseFactory.open(dir)
+        val clipboard = FakeClipboard()
+        val projects = ProjectRepository(db)
+        val items = ItemRepository(db)
+        val settings = SettingsRepository(db)
+        val state = AppState(
+            projects, StatusRepository(db), items, clipboard, scope,
+            navRepo = NavStateRepository(db), settingsRepo = settings, dataDir = dir,
+        )
+        val project = projects.create("Alpha")
+        val item = items.create(project.id, "Title", "hello world")
+    }
+
+    private fun ComposeUiTest.open(f: Fixture, mode: EditingMode, mac: Boolean) {
+        f.state.setEditingMode(mode)
+        setContent { App(f.state, mac) }
+        f.state.clickProject(f.project.id, toggle = false, range = false)
+        waitForIdle()
+        f.state.openItem(f.item.id)
+        waitForIdle()
+        onNodeWithTag("edit-body").performClick()
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.chord(mac: Boolean, mac1: Key, other: Key, shift: Boolean = false) {
+        onNodeWithTag("edit-body").performKeyInput {
+            val mod = if (mac) Key.MetaLeft else Key.CtrlLeft
+            val keys = if (shift) listOf(mod, Key.ShiftLeft) else listOf(mod)
+            withKeysDown(keys) { pressKey(if (mac) mac1 else other) }
+        }
+        waitForIdle()
+    }
+
+    private fun forEachCase(block: ComposeUiTest.(EditingMode, Boolean) -> Unit) {
+        for (mode in EditingMode.entries) for (mac in listOf(true, false)) {
+            runComposeUiTest { block(mode, mac) }
+        }
+    }
+
+    @Test
+    fun backAndForwardShortcuts() = forEachCase { mode, mac ->
+        val f = Fixture()
+        open(f, mode, mac)
+        onNodeWithTag("edit-body").performKeyInput {
+            if (mac) withKeyDown(Key.MetaLeft) { pressKey(Key.LeftBracket) }
+            else withKeyDown(Key.AltLeft) { pressKey(Key.DirectionLeft) }
+        }
+        waitForIdle()
+        assertEquals(Screen.ProjectItems, f.state.screen.value, "$mode mac=$mac back")
+        onRoot().performKeyInput {
+            if (mac) withKeyDown(Key.MetaLeft) { pressKey(Key.RightBracket) }
+            else withKeyDown(Key.AltLeft) { pressKey(Key.DirectionRight) }
+        }
+        waitForIdle()
+        assertEquals(Screen.ItemEdit(f.item.id), f.state.screen.value, "$mode mac=$mac forward")
+        f.scope.cancel()
+    }
+
+    @Test
+    fun copyShortcutAndButton() = forEachCase { mode, mac ->
+        val f = Fixture()
+        open(f, mode, mac)
+        val expected = CopyFormatter.format("Title", "hello world", emptyList())
+        chord(mac, Key.C, Key.C, shift = true)
+        assertEquals(expected, f.clipboard.copied, "$mode mac=$mac shortcut")
+        assertEquals("hello world", f.state.editSource!!.body.text)
+        f.clipboard.copied = null
+        onNodeWithTag("edit-copy").performClick()
+        waitForIdle()
+        assertEquals(expected, f.clipboard.copied, "$mode mac=$mac button")
+        f.scope.cancel()
+    }
+
+    @Test
+    fun findShortcutFocusesSearch() = forEachCase { mode, mac ->
+        val f = Fixture()
+        open(f, mode, mac)
+        chord(mac, Key.F, Key.F)
+        onNodeWithTag("search-field").assertIsFocused()
+        assertEquals("hello world", f.state.editSource!!.body.text)
+        f.scope.cancel()
+    }
+
+    @Test
+    fun switchingModeAppliesImmediately() = runComposeUiTest {
+        val f = Fixture()
+        open(f, EditingMode.NATIVE, mac = false)
+        onNodeWithTag("edit-body").performTextInput("!")
+        f.state.setEditingMode(EditingMode.EMACS)
+        waitForIdle()
+        onNodeWithTag("edit-body").performClick()
+        onNodeWithTag("edit-body").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.E) } }
+        onNodeWithTag("edit-body").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.A) } }
+        waitForIdle()
+        assertEquals(0, f.state.editSource!!.body.selection.start)
+
+        f.state.setEditingMode(EditingMode.VI)
+        waitForIdle()
+        val before = f.state.editSource!!.body.text
+        onNodeWithTag("edit-body").performClick()
+        onNodeWithTag("edit-body").performKeyInput { pressKey(Key.Escape); pressKey(Key.Zero); pressKey(Key.X) }
+        waitForIdle()
+        assertEquals(before.drop(1), f.state.editSource!!.body.text)
+        f.scope.cancel()
+    }
+}
