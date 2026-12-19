@@ -51,6 +51,9 @@ class ItemRepository(
 
     fun delete(id: Long) = q.deleteItem(id)
 
+    /** Original file names of the item's attachments, in the order they were added. */
+    fun attachmentNames(itemId: Long): List<String> = q.selectAttachmentNames(itemId).executeAsList()
+
     /** Marks the item done and returns its previous status id so the caller can undo. */
     fun complete(id: Long): Long = db.transactionWithResult {
         val item = get(id) ?: throw RepositoryException.NotFound("item $id")

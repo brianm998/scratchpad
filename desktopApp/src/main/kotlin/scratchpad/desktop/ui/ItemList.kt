@@ -1,0 +1,88 @@
+package scratchpad.desktop.ui
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import scratchpad.desktop.AppState
+import scratchpad.shared.model.ProjectItems
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ItemList(state: AppState, modifier: Modifier = Modifier) {
+    val selection by state.selection.collectAsState()
+    val statuses by state.statuses.collectAsState()
+    val groups by remember(state) { state.observeItems() }.collectAsState(emptyList<ProjectItems>())
+    val statusNames = statuses.associate { it.id to it.name }
+
+    if (selection.ids.isEmpty()) {
+        EmptyState("Select a project to see its items", "empty-no-project", modifier)
+        return
+    }
+    val projects by state.projects.collectAsState()
+    val selected = projects.filter { it.project.id in selection.ids }
+    if (groups.isEmpty()) {
+        androidx.compose.foundation.layout.Column(modifier) {
+            EmptyState("No items", "empty-no-items", Modifier.weight(1f))
+            selected.forEach { NewItemButton(state, it.project.id, it.project.name) }
+        }
+        return
+    }
+    LazyColumn(modifier) {
+        groups.forEach { group ->
+            stickyHeader(key = "header-${group.project.id}") {
+                Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp).testTag("header-${group.project.id}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(group.project.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        TextButton(
+                            onClick = { state.newItem(group.project.id) },
+                            modifier = Modifier.testTag("new-item-${group.project.id}"),
+                        ) { Text("+ New item") }
+                    }
+                }
+            }
+            items(group.items, key = { it.item.id }) { row ->
+                ItemRowView(
+                    row,
+                    statusName = statusNames[row.item.statusId].orEmpty(),
+                    onOpen = { state.openItem(row.item.id) },
+                    onCopy = { state.copyItem(row.item.id) },
+                    onComplete = { state.completeItem(row.item.id) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewItemButton(state: AppState, projectId: Long, name: String) {
+    TextButton(onClick = { state.newItem(projectId) }, modifier = Modifier.testTag("new-item-$projectId")) {
+        Text("+ New item in $name")
+    }
+}
+
+@Composable
+private fun EmptyState(text: String, tag: String, modifier: Modifier) {
+    Box(modifier.fillMaxSize().testTag(tag), contentAlignment = Alignment.Center) {
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
