@@ -2,7 +2,9 @@ package scratchpad.desktop
 
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.text.TextRange
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +44,23 @@ class NavigationUiTest {
         val end = System.currentTimeMillis() + 5000
         while (!check() && System.currentTimeMillis() < end) Thread.sleep(25)
         assertTrue(check(), "condition not reached")
+    }
+
+    @Test
+    fun doubleClickingProjectShowsItsItemList() = runComposeUiTest {
+        val f = Fixture()
+        val a = f.projects.create("Alpha")
+        val item = f.items.create(a.id, "t")
+        setContent { App(f.state) }
+        f.state.openItem(item.id)
+        waitForIdle()
+        assertEquals(Screen.ItemEdit(item.id), f.state.screen.value)
+
+        onNodeWithTag("project-${a.id}").performMouseInput { doubleClick() }
+        waitForIdle()
+        assertEquals(Screen.ProjectItems, f.state.screen.value)
+        assertEquals(setOf(a.id), f.state.selection.value.ids)
+        f.scope.cancel()
     }
 
     @Test
