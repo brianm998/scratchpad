@@ -1,0 +1,2 @@
+selectAllStatuses:
+SELECT id, name, built_in, sort_order FROM status ORDER BY sort_order, id;
