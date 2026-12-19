@@ -22,10 +22,14 @@ data class ViState(
     val pendingFind: Char? = null,
     val lastFind: ViFind? = null,
     val column: Int? = null,
+    val op: Char? = null,
+    val opCount: Int? = null,
+    val pendingR: Boolean = false,
+    val register: ViRegister? = null,
 ) : ModeState {
-    val pending: Boolean get() = count != null || pendingG || pendingFind != null
+    val pending: Boolean get() = count != null || pendingG || pendingFind != null || op != null || pendingR
 
     /** Same mode and memory, with the half-typed command dropped. */
     fun cleared(keepColumn: Boolean = false) =
-        copy(count = null, pendingG = false, pendingFind = null, column = if (keepColumn) column else null)
+        copy(count = null, pendingG = false, pendingFind = null, op = null, opCount = null, pendingR = false, column = if (keepColumn) column else null)
 }

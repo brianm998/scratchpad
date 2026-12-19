@@ -38,7 +38,7 @@ object ViKeyHandler : KeyHandler {
         clipboard: ClipboardPort,
     ): KeyResult {
         val s = state as? ViState ?: ViState()
-        return if (s.mode == ViMode.INSERT) insert(s, input, text) else normal(s, input, text, field)
+        return if (s.mode == ViMode.INSERT) insert(s, input, text) else normal(s, input, text, field, clipboard)
     }
 
     private fun insert(s: ViState, input: KeyInput, text: EditorText): KeyResult {
@@ -46,10 +46,10 @@ object ViKeyHandler : KeyHandler {
         val t = text.text
         val c = text.cursor
         val pos = if (c > TextOps.lineStart(t, c)) c - 1 else c
-        return KeyResult(block(t, pos), ViState(ViMode.NORMAL, lastFind = s.lastFind), consumed = true)
+        return KeyResult(block(t, pos), ViState(ViMode.NORMAL, lastFind = s.lastFind, register = s.register), consumed = true)
     }
 
-    private fun normal(s: ViState, input: KeyInput, text: EditorText, field: FieldKind): KeyResult {
+    private fun normal(s: ViState, input: KeyInput, text: EditorText, field: FieldKind, clipboard: ClipboardPort): KeyResult {
         if (input.cmd || input.alt) return KeyResult(text, s, consumed = false)
         val t = text.text
         val pos = normalPos(text)
@@ -63,6 +63,24 @@ object ViKeyHandler : KeyHandler {
         val ch = input.char ?: input.key.singleOrNull()?.let { if (input.shift) it.uppercaseChar() else it }
         val n = s.count ?: 1
 
+        val total = (s.opCount ?: 1) * n
+        val hasCount = s.count != null || s.opCount != null
+        s.op?.let { op ->
+            s.pendingFind?.let { kind ->
+                if (ch == null) return none()
+                val p = ViMotions.find(t, pos, kind, ch, total) ?: return none()
+                return edit(s.cleared().copy(lastFind = ViFind(kind, ch)), t, pos, ViOperators.apply(op, ViOperators.findRange(kind, pos, p), t, pos))
+            }
+            if (s.pendingG) {
+                if (ch != 'g') return none()
+                val r = ViOperators.lineJump(t, pos, if (hasCount) total - 1 else 0)
+                return edit(s.cleared(), t, pos, ViOperators.apply(op, r, t, pos))
+            }
+        }
+        if (s.pendingR) {
+            if (ch == null) return none()
+            return edit(s.cleared(), t, pos, ViOperators.replace(t, pos, n, ch))
+        }
         s.pendingFind?.let { kind ->
             if (ch == null) return none()
             val st = s.cleared().copy(lastFind = ViFind(kind, ch))
@@ -71,6 +89,20 @@ object ViKeyHandler : KeyHandler {
         }
         if (s.pendingG) {
             return if (ch == 'g') done(gotoLine(t, s.count?.minus(1) ?: 0)) else none()
+        }
+
+        val isDigit = ch != null && (ch in '1'..'9' || (ch == '0' && s.count != null))
+        if (s.op != null && !isDigit) {
+            val mch = when (input.key) {
+                Keys.LEFT -> 'h'
+                Keys.RIGHT -> 'l'
+                Keys.UP -> 'k'
+                Keys.DOWN -> 'j'
+                Keys.HOME -> '0'
+                Keys.END -> '$'
+                else -> ch
+            } ?: return none()
+            return operatorKey(s, s.op, t, pos, mch, total, hasCount)
         }
 
         // Named keys
@@ -114,10 +146,66 @@ object ViKeyHandler : KeyHandler {
             'a' -> enterInsert(s, t, if (pos < t.length && t[pos] != '\n') pos + 1 else pos)
             'I' -> enterInsert(s, t, ViMotions.firstNonBlank(t, pos).let { if (blankLine(t, pos)) TextOps.lineEnd(t, pos) else it })
             'A' -> enterInsert(s, t, TextOps.lineEnd(t, pos))
+            'd', 'c', 'y' -> KeyResult(block(t, pos), s.cleared().copy(op = ch, opCount = s.count), true)
+            'Y' -> doubledOp(s, t, pos, 'y', n)
+            'x' -> opMotion(s, t, pos, 'd', 'l', n)
+            'X' -> opMotion(s, t, pos, 'd', 'h', n)
+            'D' -> opMotion(s, t, pos, 'd', '$', n)
+            'C' -> opMotion(s, t, pos, 'c', '$', n)
+            'r' -> KeyResult(block(t, pos), s.copy(pendingR = true), true)
+            'J' -> if (field == FieldKind.TITLE) none() else edit(s.cleared(), t, pos, ViOperators.join(t, pos, n))
+            '~' -> edit(s.cleared(), t, pos, ViOperators.tilde(t, pos, n))
+            'p', 'P' -> paste(s, t, pos, n, ch == 'p', clipboard)
             'o' -> openLine(s, t, pos, field, below = true)
             'O' -> openLine(s, t, pos, field, below = false)
             else -> none()
         }
+    }
+
+    /** Turns an editing outcome into a result; a null [e] is a failed command that changes nothing. */
+    private fun edit(s: ViState, t: String, pos: Int, e: ViEdit?): KeyResult {
+        if (e == null) return KeyResult(block(t, pos), s.cleared(), true)
+        val reg = e.register ?: s.register
+        val fx = e.register?.let { listOf(KeyEffect.WriteClipboard(it.text)) } ?: emptyList()
+        return if (e.insert) {
+            KeyResult(EditorText(e.text, e.cursor), ViState(ViMode.INSERT, lastFind = s.lastFind, register = reg), true, fx)
+        } else {
+            KeyResult(block(e.text, e.cursor), s.cleared().copy(register = reg), true, fx)
+        }
+    }
+
+    private fun opMotion(s: ViState, t: String, pos: Int, op: Char, ch: Char, n: Int): KeyResult {
+        val r = ViOperators.motionRange(t, pos, ch, n, s.count != null, op, s.lastFind)
+        return if (r == null) edit(s.cleared(), t, pos, null) else edit(s.cleared(), t, pos, ViOperators.apply(op, r, t, pos))
+    }
+
+    private fun doubledOp(s: ViState, t: String, pos: Int, op: Char, n: Int) =
+        edit(s.cleared(), t, pos, ViOperators.apply(op, ViOperators.doubled(t, pos, n), t, pos))
+
+    /** A key typed while an operator waits for its motion. */
+    private fun operatorKey(s: ViState, op: Char, t: String, pos: Int, ch: Char, n: Int, hasCount: Boolean): KeyResult {
+        val cleared = s.cleared()
+        return when (ch) {
+            op -> doubledOp(s, t, pos, op, n)
+            'f', 'F', 't', 'T' -> KeyResult(block(t, pos), s.copy(pendingFind = ch), true)
+            'g' -> KeyResult(block(t, pos), s.copy(pendingG = true), true)
+            else -> {
+                val r = ViOperators.motionRange(t, pos, ch, n, hasCount, op, s.lastFind)
+                    ?: return KeyResult(block(t, pos), cleared, true)
+                edit(cleared, t, pos, ViOperators.apply(op, r, t, pos))
+            }
+        }
+    }
+
+    private fun paste(s: ViState, t: String, pos: Int, n: Int, after: Boolean, clipboard: ClipboardPort): KeyResult {
+        val clip = clipboard.read()
+        val reg = when {
+            clip == null -> s.register
+            s.register?.text == clip -> s.register
+            else -> ViRegister(clip, clip.endsWith("\n"))
+        } ?: return edit(s.cleared(), t, pos, null)
+        if (reg.text.isEmpty()) return edit(s.cleared(), t, pos, null)
+        return edit(s.cleared(), t, pos, ViOperators.paste(t, pos, n, after, reg))
     }
 
     private fun blankLine(t: String, pos: Int): Boolean {
@@ -134,7 +222,7 @@ object ViKeyHandler : KeyHandler {
     private fun motion(s: ViState, t: String, p: Int) = KeyResult(block(t, p), s.cleared(), true)
 
     private fun enterInsert(s: ViState, t: String, p: Int) =
-        KeyResult(EditorText(t, p), ViState(ViMode.INSERT, lastFind = s.lastFind), true)
+        KeyResult(EditorText(t, p), ViState(ViMode.INSERT, lastFind = s.lastFind, register = s.register), true)
 
     private fun openLine(s: ViState, t: String, pos: Int, field: FieldKind, below: Boolean): KeyResult {
         if (field == FieldKind.TITLE) {
@@ -143,7 +231,7 @@ object ViKeyHandler : KeyHandler {
         }
         val at = if (below) TextOps.lineEnd(t, pos) else TextOps.lineStart(t, pos)
         val nt = t.substring(0, at) + "\n" + t.substring(at)
-        return KeyResult(EditorText(nt, at + if (below) 1 else 0), ViState(ViMode.INSERT, lastFind = s.lastFind), true)
+        return KeyResult(EditorText(nt, at + if (below) 1 else 0), ViState(ViMode.INSERT, lastFind = s.lastFind, register = s.register), true)
     }
 
     private fun repeatFind(s: ViState, t: String, pos: Int, n: Int, reverse: Boolean): KeyResult {
