@@ -96,7 +96,7 @@ class ItemRepository(
                 .map { (key, group) ->
                     val project = db.projectQueries.selectProjectById(key.first).executeAsOne()
                     ProjectItems(
-                        Project(project.id, project.name, project.created_at),
+                        Project(project.id, project.name, project.created_at, project.trailing_comment),
                         group.map { it.second }.sortedWith(
                             compareBy<ItemRow> { it.item.priority.rank }
                                 .thenByDescending { it.item.updatedAt }

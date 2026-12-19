@@ -5,7 +5,6 @@ import app.cash.sqldelight.coroutines.mapToList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.map
 import scratchpad.shared.db.ScratchPadDatabase
 import scratchpad.shared.model.Clock
 import scratchpad.shared.model.Project
@@ -26,15 +25,15 @@ class ProjectRepository(
         return name
     }
 
-    fun create(name: String): Project = db.transactionWithResult {
+    fun create(name: String, trailingComment: String = ""): Project = db.transactionWithResult {
         val n = checkName(name)
         val now = clock.nowMillis()
-        q.insertProject(n, now)
-        Project(q.lastInsertRowId().executeAsOne(), n, now)
+        q.insertProject(n, now, trailingComment)
+        Project(q.lastInsertRowId().executeAsOne(), n, now, trailingComment)
     }
 
     fun get(id: Long): Project? =
-        q.selectProjectById(id).executeAsOneOrNull()?.let { Project(it.id, it.name, it.created_at) }
+        q.selectProjectById(id).executeAsOneOrNull()?.let { Project(it.id, it.name, it.created_at, it.trailing_comment) }
 
     /** Projects ordered by name with the total number of items in each. */
     fun observeAll(): Flow<List<ProjectSummary>> =
@@ -44,13 +43,18 @@ class ProjectRepository(
     fun list(): List<ProjectSummary> = q.selectProjectsWithCounts().executeAsList().map(::toSummary)
 
     private fun toSummary(r: scratchpad.shared.db.SelectProjectsWithCounts) =
-        ProjectSummary(Project(r.id, r.name, r.created_at), r.item_count)
+        ProjectSummary(Project(r.id, r.name, r.created_at, r.trailing_comment), r.item_count)
 
     fun rename(id: Long, newName: String): Project = db.transactionWithResult {
         val current = get(id) ?: throw RepositoryException.NotFound("project $id")
         val n = checkName(newName, exceptId = id)
         q.renameProject(n, id)
         current.copy(name = n)
+    }
+
+    /** Sets the text appended to the Copy text of the project's items. */
+    fun setTrailingComment(id: Long, text: String) {
+        q.setTrailingComment(text, id)
     }
 
     /** Deletes the project and all its items (their attachment rows cascade). */

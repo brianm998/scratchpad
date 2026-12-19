@@ -9,19 +9,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import scratchpad.desktop.AppState
+import scratchpad.shared.model.Project
 import scratchpad.shared.model.ProjectItems
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -52,6 +57,10 @@ fun ItemList(state: AppState, modifier: Modifier = Modifier) {
         }
         return
     }
+    var editingComment by remember { mutableStateOf<Project?>(null) }
+    editingComment?.let { p ->
+        TrailingCommentDialog(p, { editingComment = null }) { state.setProjectTrailingComment(p.id, it) }
+    }
     LazyColumn(modifier, state = listState) {
         groups.forEach { group ->
             stickyHeader(key = "header-${group.project.id}") {
@@ -61,6 +70,10 @@ fun ItemList(state: AppState, modifier: Modifier = Modifier) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(group.project.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        TextButton(
+                            onClick = { editingComment = group.project },
+                            modifier = Modifier.testTag("trailing-comment-${group.project.id}"),
+                        ) { Text("Trailing comment…") }
                         TextButton(
                             onClick = { state.newItem(group.project.id) },
                             modifier = Modifier.testTag("new-item-${group.project.id}"),
@@ -96,4 +109,29 @@ private fun EmptyState(text: String, tag: String, modifier: Modifier) {
     Box(modifier.fillMaxSize().testTag(tag), contentAlignment = Alignment.Center) {
         Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/** Edits the text appended to the Copy text of a project's items; empty means none. */
+@Composable
+private fun TrailingCommentDialog(project: Project, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var text by remember(project.id) { mutableStateOf(project.trailingComment) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Trailing comment for ${project.name}") },
+        text = {
+            TextField(
+                value = text,
+                onValueChange = { text = it },
+                minLines = 4,
+                modifier = Modifier.fillMaxWidth().testTag("trailing-comment-field"),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(text); onDismiss() },
+                modifier = Modifier.testTag("trailing-comment-save"),
+            ) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
