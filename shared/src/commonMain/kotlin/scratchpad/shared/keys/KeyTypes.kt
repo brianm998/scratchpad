@@ -1,0 +1,92 @@
+package scratchpad.shared.keys
+
+/** Well-known key names used in [KeyInput.key]. Letters and digits use their lower-case character. */
+object Keys {
+    const val LEFT = "Left"
+    const val RIGHT = "Right"
+    const val UP = "Up"
+    const val DOWN = "Down"
+    const val HOME = "Home"
+    const val END = "End"
+    const val ESCAPE = "Escape"
+    const val ENTER = "Enter"
+    const val TAB = "Tab"
+    const val BACKSPACE = "Backspace"
+    const val DELETE = "Delete"
+    const val SPACE = "Space"
+}
+
+/**
+ * A platform-independent key press. [key] is a name from [Keys] or the lower-case
+ * character of the physical key (`"a"`, `"["`, `"/"`); [char] is the character the
+ * press would type, if any. [alt] is Meta in emacs terms (Option on macOS).
+ */
+data class KeyInput(
+    val key: String,
+    val char: Char? = null,
+    val ctrl: Boolean = false,
+    val alt: Boolean = false,
+    val shift: Boolean = false,
+    val cmd: Boolean = false,
+)
+
+/** Text of a field with its selection; [selectionStart] == [selectionEnd] is a cursor. */
+data class EditorText(val text: String, val selectionStart: Int = text.length, val selectionEnd: Int = selectionStart) {
+    init {
+        require(selectionStart in 0..text.length && selectionEnd in 0..text.length) { "selection outside text" }
+    }
+
+    val cursor: Int get() = selectionEnd
+    val hasSelection: Boolean get() = selectionStart != selectionEnd
+}
+
+enum class FieldKind { TITLE, BODY }
+
+/** State a handler keeps between keystrokes. Each handler defines its own subtypes. */
+interface ModeState {
+    /** Stateless: used by the native handler and as the initial state. */
+    object None : ModeState
+}
+
+sealed interface KeyEffect {
+    data class WriteClipboard(val text: String) : KeyEffect
+    data object FocusTitle : KeyEffect
+    data object FocusBody : KeyEffect
+}
+
+class KeyResult(
+    val text: EditorText,
+    val modeState: ModeState,
+    val consumed: Boolean,
+    val effects: List<KeyEffect> = emptyList(),
+)
+
+/** Read/write access to the system clipboard for kill and yank. */
+interface ClipboardPort {
+    fun read(): String?
+    fun write(text: String)
+}
+
+/** Pure keymap layer in front of a text field. */
+interface KeyHandler {
+    fun initialState(field: FieldKind, isNewItem: Boolean = false): ModeState = ModeState.None
+
+    fun handle(
+        state: ModeState,
+        input: KeyInput,
+        text: EditorText,
+        field: FieldKind,
+        clipboard: ClipboardPort,
+    ): KeyResult
+}
+
+/** Platform native: the text field behaves as usual, nothing is consumed. */
+object NativeKeyHandler : KeyHandler {
+    override fun handle(
+        state: ModeState,
+        input: KeyInput,
+        text: EditorText,
+        field: FieldKind,
+        clipboard: ClipboardPort,
+    ) = KeyResult(text, state, consumed = false)
+}

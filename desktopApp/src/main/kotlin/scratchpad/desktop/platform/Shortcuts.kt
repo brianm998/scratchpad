@@ -4,6 +4,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -33,4 +36,58 @@ fun navShortcut(key: Key, down: Boolean, alt: Boolean, meta: Boolean, mac: Boole
             else -> null
         }
     }
+}
+
+/**
+ * Shortcuts the app owns. They are handled at window level before any text field
+ * and never reach a key handler: navigation, Cmd/Ctrl-N, Cmd/Ctrl-F, and on macOS
+ * every Cmd chord (the native handler leaves those to the field itself).
+ */
+fun isAppShortcut(e: KeyEvent, mac: Boolean = isMac): Boolean {
+    if (navShortcut(e, mac) != null) return true
+    if (mac) return e.isMetaPressed
+    return e.isCtrlPressed && (e.key == Key.N || e.key == Key.F)
+}
+
+/** Maps a Compose key event to the platform-independent [scratchpad.shared.keys.KeyInput]. */
+fun KeyEvent.toKeyInput(): scratchpad.shared.keys.KeyInput {
+    val name = keyName(key)
+    val cp = utf16CodePoint
+    val ctrl = isCtrlPressed
+    val cmd = isMetaPressed
+    val char = if (!ctrl && !cmd && cp >= 32 && cp != 127 && Character.isBmpCodePoint(cp)) cp.toChar() else null
+    return scratchpad.shared.keys.KeyInput(name, char, ctrl, isAltPressed, isShiftPressed, cmd)
+}
+
+private val namedKeys: Map<Key, String> = mapOf(
+    Key.DirectionLeft to scratchpad.shared.keys.Keys.LEFT,
+    Key.DirectionRight to scratchpad.shared.keys.Keys.RIGHT,
+    Key.DirectionUp to scratchpad.shared.keys.Keys.UP,
+    Key.DirectionDown to scratchpad.shared.keys.Keys.DOWN,
+    Key.MoveHome to scratchpad.shared.keys.Keys.HOME,
+    Key.MoveEnd to scratchpad.shared.keys.Keys.END,
+    Key.Escape to scratchpad.shared.keys.Keys.ESCAPE,
+    Key.Enter to scratchpad.shared.keys.Keys.ENTER,
+    Key.Tab to scratchpad.shared.keys.Keys.TAB,
+    Key.Backspace to scratchpad.shared.keys.Keys.BACKSPACE,
+    Key.Delete to scratchpad.shared.keys.Keys.DELETE,
+    Key.Spacebar to scratchpad.shared.keys.Keys.SPACE,
+    Key.LeftBracket to "[",
+    Key.RightBracket to "]",
+    Key.Slash to "/",
+    Key.Minus to "-",
+    Key.Equals to "=",
+    Key.Comma to ",",
+    Key.Period to ".",
+    Key.Semicolon to ";",
+    Key.Apostrophe to "'",
+    Key.Backslash to "\\",
+    Key.Grave to "`",
+)
+
+private fun keyName(key: Key): String {
+    namedKeys[key]?.let { return it }
+    val s = key.toString() // "Key: A"
+    val tail = s.substringAfterLast(' ')
+    return tail.lowercase()
 }
