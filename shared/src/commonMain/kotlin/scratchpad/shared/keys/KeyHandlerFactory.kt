@@ -3,10 +3,10 @@ package scratchpad.shared.keys
 import scratchpad.shared.settings.EditingMode
 
 object KeyHandlerFactory {
-    /** Emacs and vi handlers arrive in later tasks; until then they fall back to native. */
+    /** The vi handler arrives in a later task; until then it falls back to native. */
     fun create(mode: EditingMode): KeyHandler = when (mode) {
         EditingMode.NATIVE -> NativeKeyHandler
-        EditingMode.EMACS -> NativeKeyHandler
+        EditingMode.EMACS -> scratchpad.shared.keys.emacs.EmacsKeyHandler
         EditingMode.VI -> NativeKeyHandler
     }
 }
