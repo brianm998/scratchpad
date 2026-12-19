@@ -27,7 +27,25 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "ScratchPad"
-            packageVersion = "1.0.0"
+            packageVersion = providers.gradleProperty("scratchpad.version").get()
+            description = "A scratchpad for notes, with attachments and editing modes"
+            vendor = "ScratchPad"
+            modules("java.sql", "jdk.unsupported")
+
+            macOS {
+                bundleID = "io.github.brianm998.scratchpad"
+                iconFile.set(project.file("icons/icon.icns"))
+            }
+            windows {
+                menu = true
+                shortcut = true
+                upgradeUuid = "6b1f0c52-3d1e-4f0a-9a57-5c0d7e8b2a41"
+                iconFile.set(project.file("icons/icon.ico"))
+            }
+            linux {
+                menuGroup = "Office"
+                iconFile.set(project.file("icons/icon.png"))
+            }
         }
     }
 }
