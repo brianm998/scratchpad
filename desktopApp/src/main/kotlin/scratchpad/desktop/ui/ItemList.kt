@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,6 +31,13 @@ fun ItemList(state: AppState, modifier: Modifier = Modifier) {
     val statuses by state.statuses.collectAsState()
     val groups by remember(state) { state.observeItems() }.collectAsState(emptyList<ProjectItems>())
     val statusNames = statuses.associate { it.id to it.name }
+    val saved = remember(state) { state.currentEntry() }
+    val listState = rememberLazyListState(saved?.scrollIndex ?: 0, saved?.scrollOffset ?: 0)
+    androidx.compose.runtime.DisposableEffect(listState) {
+        val source = { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+        state.listScrollSource = source
+        onDispose { if (state.listScrollSource === source) state.listScrollSource = null }
+    }
 
     if (selection.ids.isEmpty()) {
         EmptyState("Select a project to see its items", "empty-no-project", modifier)
@@ -44,7 +52,7 @@ fun ItemList(state: AppState, modifier: Modifier = Modifier) {
         }
         return
     }
-    LazyColumn(modifier) {
+    LazyColumn(modifier, state = listState) {
         groups.forEach { group ->
             stickyHeader(key = "header-${group.project.id}") {
                 Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {

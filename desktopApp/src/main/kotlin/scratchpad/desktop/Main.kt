@@ -10,6 +10,7 @@ import scratchpad.shared.AppInfo
 import scratchpad.shared.data.DataDirectory
 import scratchpad.shared.data.DatabaseFactory
 import scratchpad.desktop.platform.AwtClipboardService
+import scratchpad.shared.nav.NavStateRepository
 import scratchpad.shared.repo.ItemRepository
 import scratchpad.shared.repo.ProjectRepository
 import scratchpad.shared.repo.StatusRepository
@@ -19,7 +20,7 @@ fun main() = application {
         val db = DatabaseFactory.open(DataDirectory().ensureCreated())
         AppState(
             ProjectRepository(db), StatusRepository(db), ItemRepository(db), AwtClipboardService(),
-            CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            CoroutineScope(SupervisorJob() + Dispatchers.Default), NavStateRepository(db),
         )
     }
     Window(onCloseRequest = { state.flushEdits(); exitApplication() }, title = AppInfo.name) {
