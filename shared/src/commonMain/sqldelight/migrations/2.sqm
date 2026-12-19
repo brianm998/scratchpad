@@ -44,6 +44,6 @@ BEGIN
     DELETE FROM item_fts WHERE item_id = old.item_id;
     INSERT INTO item_fts (rowid, item_id, title, body, attachment_names)
     SELECT i.id, i.id, i.title, i.body,
-           COALESCE((SELECT group_concat(a.original_name, ' ') FROM attachment a WHERE a.item_id = i.id), '')
+           COALESCE((SELECT group_concat(a.original_name, ' ') FROM attachment a WHERE a.item_id = i.id AND a.id <> old.id), '')
     FROM item i WHERE i.id = old.item_id;
 END;
