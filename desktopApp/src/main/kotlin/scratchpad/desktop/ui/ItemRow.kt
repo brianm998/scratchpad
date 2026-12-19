@@ -1,5 +1,6 @@
 package scratchpad.desktop.ui
 
+import scratchpad.desktop.platform.ShareAnchor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
@@ -31,6 +32,7 @@ fun ItemRowView(
     onComplete: () -> Unit,
     onEmail: () -> Unit,
     onSaveMarkdown: () -> Unit,
+    onNativeShare: ((ShareAnchor) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val item = row.item
@@ -54,7 +56,7 @@ fun ItemRowView(
             Text(row.attachmentCount.toString(), modifier = Modifier.padding(end = 8.dp).testTag("attachments-${item.id}"))
         }
         CopyButton(onCopy, tag = "copy-${item.id}")
-        ShareButton(onEmail, onSaveMarkdown, tag = "share-${item.id}")
+        ShareButton(onEmail, onSaveMarkdown, tag = "share-${item.id}", onNativeShare = onNativeShare)
         CompleteButton(onComplete, tag = "complete-${item.id}")
     }
 }
