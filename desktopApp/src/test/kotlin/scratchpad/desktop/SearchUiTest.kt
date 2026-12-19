@@ -58,7 +58,7 @@ class SearchUiTest {
         onAllNodesWithTagCount(tag) > 0
 
     private fun androidx.compose.ui.test.ComposeUiTest.onAllNodesWithTagCount(tag: String) =
-        onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().size
+        onAllNodes(androidx.compose.ui.test.hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().size
 
     private fun androidx.compose.ui.test.ComposeUiTest.type(text: String) {
         onNodeWithTag("search-field").performTextInput(text)
