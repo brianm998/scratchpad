@@ -26,9 +26,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class FakeClipboard : ClipboardService {
-    var text: String? = null
+    var copied: String? = null
     override fun setText(text: String) {
-        this.text = text
+        copied = text
     }
 }
 
@@ -79,7 +79,7 @@ class ItemListTest {
         waitUntil { count("copy-${item.id}") == 1 }
         onNodeWithTag("copy-${item.id}").performClick()
         waitForIdle()
-        assertEquals(CopyFormatter.format("Title", "Body text", emptyList()), f.clipboard.text)
+        assertEquals(CopyFormatter.format("Title", "Body text", emptyList()), f.clipboard.copied)
         onNodeWithText("Copied").assertIsDisplayed()
         f.scope.cancel()
     }
