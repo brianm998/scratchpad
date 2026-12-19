@@ -1,2 +1,12 @@
 selectAllStatuses:
 SELECT id, name, built_in, sort_order FROM status ORDER BY sort_order, id;
+
+selectStatusByName:
+SELECT id, name, built_in, sort_order FROM status WHERE name = ?;
+
+selectStatusById:
+SELECT id, name, built_in, sort_order FROM status WHERE id = ?;
+
+insertStatus:
+INSERT INTO status (name, built_in, sort_order)
+VALUES (?, 0, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM status));
