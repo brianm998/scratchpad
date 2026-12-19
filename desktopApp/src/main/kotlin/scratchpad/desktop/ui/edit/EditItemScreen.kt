@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.runtime.LaunchedEffect
 import scratchpad.shared.nav.FocusedField
 import androidx.compose.ui.platform.testTag
@@ -76,7 +77,15 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
     var newProject by remember { mutableStateOf(false) }
     var newStatus by remember { mutableStateOf(false) }
 
-    Box(modifier.fillMaxSize().fileDropTarget { app.addAttachments(itemId, it) }) {
+    val mac = scratchpad.desktop.platform.LocalMac.current
+    Box(
+        modifier.fillMaxSize().fileDropTarget { app.addAttachments(itemId, it) }
+            .onPreviewKeyEvent { e ->
+                if (scratchpad.desktop.platform.isCopyShortcut(e, mac)) {
+                    state.flush(); app.copyItem(itemId); true
+                } else false
+            },
+    ) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ModalTextField(

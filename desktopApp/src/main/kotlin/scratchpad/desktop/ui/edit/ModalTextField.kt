@@ -48,6 +48,7 @@ fun ModalTextField(
     indicator: @Composable (ModeState) -> Unit = { ModeIndicator(it, field) },
 ) {
     var modeState by remember(handler) { mutableStateOf(handler.initialState(field, isNewItem)) }
+    val mac = scratchpad.desktop.platform.LocalMac.current
     var focused by remember { mutableStateOf(false) }
     Column(containerModifier) {
         TextField(
@@ -66,7 +67,7 @@ fun ModalTextField(
             placeholder = placeholder,
             modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.then(if (fillHeight) Modifier.weight(1f) else Modifier)
                 .onPreviewKeyEvent { e ->
-                if (e.type != KeyEventType.KeyDown || isAppShortcut(e)) return@onPreviewKeyEvent false
+                if (e.type != KeyEventType.KeyDown || isAppShortcut(e, mac)) return@onPreviewKeyEvent false
                 val r = handler.handle(
                     modeState, e.toKeyInput(),
                     EditorText(value.text, value.selection.start, value.selection.end), field, clipboard,

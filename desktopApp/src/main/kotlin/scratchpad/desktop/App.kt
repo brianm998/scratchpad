@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -28,6 +29,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import scratchpad.desktop.platform.NavShortcut
@@ -43,19 +45,28 @@ import scratchpad.desktop.ui.settings.SettingsScreen
 
 
 @Composable
-fun App(state: AppState) {
+fun App(state: AppState, mac: Boolean = isMac) {
+    androidx.compose.runtime.CompositionLocalProvider(scratchpad.desktop.platform.LocalMac provides mac) {
     MaterialTheme {
         Surface(Modifier.fillMaxSize()) {
             val focus = remember { FocusRequester() }
-            LaunchedEffect(Unit) { focus.requestFocus() }
+            var hasFocus by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            val screen by state.screen.collectAsState()
+            // When a screen change leaves nothing focused (the edit field went away), take focus
+            // back so window-level shortcuts keep working without a click.
+            LaunchedEffect(screen) {
+                kotlinx.coroutines.yield()
+                if (!hasFocus) focus.requestFocus()
+            }
             Column(
-                Modifier.fillMaxSize().focusRequester(focus).focusable().onPreviewKeyEvent { e ->
-                    when (navShortcut(e)) {
+                Modifier.fillMaxSize().focusRequester(focus)
+                    .onFocusChanged { hasFocus = it.hasFocus }.focusable().onPreviewKeyEvent { e ->
+                    when (navShortcut(e, mac)) {
                         NavShortcut.BACK -> { state.goBack(); return@onPreviewKeyEvent true }
                         NavShortcut.FORWARD -> { state.goForward(); return@onPreviewKeyEvent true }
                         null -> {}
                     }
-                    val mod = if (isMac) e.isMetaPressed else e.isCtrlPressed
+                    val mod = if (mac) e.isMetaPressed else e.isCtrlPressed
                     if (e.type == KeyEventType.KeyDown && mod && e.key == Key.F) {
                         state.requestSearchFocus()
                         return@onPreviewKeyEvent true
@@ -80,6 +91,7 @@ fun App(state: AppState) {
                 }
             }
         }
+    }
     }
 }
 
