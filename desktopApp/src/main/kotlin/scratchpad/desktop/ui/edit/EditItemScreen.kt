@@ -70,6 +70,7 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
                     onEmail = { state.flush(); app.emailItem(itemId) },
                     onSaveMarkdown = { state.flush(); app.saveItemAsMarkdown(itemId) },
                     tag = "edit-share",
+                    onNativeShare = if (app.nativeShare != null) { a -> state.flush(); app.shareItemNatively(itemId, a) } else null,
                 )
                 CompleteButton(
                     onComplete = {

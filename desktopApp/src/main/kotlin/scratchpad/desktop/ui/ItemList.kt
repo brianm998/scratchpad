@@ -69,6 +69,7 @@ fun ItemList(state: AppState, modifier: Modifier = Modifier) {
                     onComplete = { state.completeItem(row.item.id) },
                     onEmail = { state.emailItem(row.item.id) },
                     onSaveMarkdown = { state.saveItemAsMarkdown(row.item.id) },
+                    onNativeShare = if (state.nativeShare != null) { a -> state.shareItemNatively(row.item.id, a) } else null,
                 )
             }
         }
