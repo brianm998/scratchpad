@@ -13,6 +13,7 @@ import scratchpad.desktop.platform.AwtClipboardService
 import scratchpad.shared.nav.NavStateRepository
 import scratchpad.desktop.platform.DesktopFileOpener
 import scratchpad.shared.attach.AttachmentStore
+import scratchpad.shared.search.SearchRepository
 import scratchpad.shared.repo.ItemRepository
 import scratchpad.shared.repo.ProjectRepository
 import scratchpad.shared.repo.StatusRepository
@@ -25,7 +26,7 @@ fun main() = application {
             ProjectRepository(db), StatusRepository(db), ItemRepository(db), AwtClipboardService(),
             CoroutineScope(SupervisorJob() + Dispatchers.Default),
             attachments = AttachmentStore(dir, db), fileOpener = DesktopFileOpener(),
-            navRepo = NavStateRepository(db),
+            navRepo = NavStateRepository(db), searchRepo = SearchRepository(db),
         )
     }
     Window(onCloseRequest = { state.flushEdits(); exitApplication() }, title = AppInfo.name) {
