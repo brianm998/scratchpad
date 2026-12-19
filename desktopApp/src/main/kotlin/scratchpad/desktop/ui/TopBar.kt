@@ -13,6 +13,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import scratchpad.desktop.AppState
 
@@ -20,14 +21,15 @@ import scratchpad.desktop.AppState
 fun TopBar(state: AppState) {
     val statuses by state.statuses.collectAsState()
     val filter by state.filter.collectAsState()
+    val canBack by state.canGoBack.collectAsState()
+    val canForward by state.canGoForward.collectAsState()
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        // Back/forward are wired in the navigation task.
-        TextButton(onClick = {}, enabled = false) { Text("<") }
-        TextButton(onClick = {}, enabled = false) { Text(">") }
+        TextButton(onClick = state::goBack, enabled = canBack, modifier = Modifier.testTag("nav-back")) { Text("<") }
+        TextButton(onClick = state::goForward, enabled = canForward, modifier = Modifier.testTag("nav-forward")) { Text(">") }
         ChecklistMenu(
             "Status",
             statuses.map { Triple(it.id, it.name, it.id in filter.statusIds) },
@@ -43,7 +45,6 @@ fun TopBar(state: AppState) {
             "priority-filter",
         )
         Spacer(Modifier.weight(1f))
-        // Settings arrive with Milestone 2.
-        TextButton(onClick = {}) { Text("⚙") }
+        TextButton(onClick = state::openSettings, modifier = Modifier.testTag("settings-button")) { Text("⚙") }
     }
 }

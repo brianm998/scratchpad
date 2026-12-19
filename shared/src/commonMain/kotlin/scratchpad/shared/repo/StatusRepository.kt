@@ -41,4 +41,37 @@ class StatusRepository(private val db: ScratchPadDatabase) {
         q.insertStatus(n)
         byName(n)
     }
+
+    /** Number of items currently in the status. */
+    fun usageCount(id: Long): Long = q.countItemsWithStatus(id).executeAsOne()
+
+    /** Renames a custom status; built-ins are rejected. */
+    fun rename(id: Long, name: String): Status = db.transactionWithResult {
+        val s = get(id) ?: throw RepositoryException.NotFound("status $id")
+        if (s.builtIn) throw RepositoryException.BuiltIn(s.name)
+        val n = name.trim()
+        if (n.isEmpty()) throw RepositoryException.BlankName()
+        val other = q.selectStatusByName(n).executeAsOneOrNull()
+        if (other != null && other.id != id) throw RepositoryException.DuplicateName(n)
+        q.renameStatus(n, id)
+        get(id)!!
+    }
+
+    /**
+     * Deletes a custom status. Items in it move to [moveItemsTo]; without a target a status in use is
+     * refused. Built-ins are rejected.
+     */
+    fun delete(id: Long, moveItemsTo: Long? = null) {
+        db.transaction {
+            val s = get(id) ?: throw RepositoryException.NotFound("status $id")
+            if (s.builtIn) throw RepositoryException.BuiltIn(s.name)
+            val count = usageCount(id)
+            if (count > 0) {
+                if (moveItemsTo == null || moveItemsTo == id) throw RepositoryException.InUse(s.name, count)
+                if (get(moveItemsTo) == null) throw RepositoryException.NotFound("status $moveItemsTo")
+                q.reassignItems(moveItemsTo, id)
+            }
+            q.deleteStatus(id)
+        }
+    }
 }

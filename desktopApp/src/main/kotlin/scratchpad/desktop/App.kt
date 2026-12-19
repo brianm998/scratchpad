@@ -30,12 +30,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import scratchpad.desktop.platform.NavShortcut
+import scratchpad.desktop.platform.isMac
+import scratchpad.desktop.platform.navShortcut
+import androidx.compose.runtime.key
 import scratchpad.desktop.ui.ItemList
 import scratchpad.desktop.ui.edit.EditItemScreen
 import scratchpad.desktop.ui.ProjectPane
 import scratchpad.desktop.ui.TopBar
+import scratchpad.desktop.ui.search.SearchResults
+import scratchpad.desktop.ui.settings.SettingsScreen
 
-private val isMac = System.getProperty("os.name").lowercase().contains("mac")
 
 @Composable
 fun App(state: AppState) {
@@ -45,7 +50,16 @@ fun App(state: AppState) {
             LaunchedEffect(Unit) { focus.requestFocus() }
             Column(
                 Modifier.fillMaxSize().focusRequester(focus).focusable().onPreviewKeyEvent { e ->
+                    when (navShortcut(e)) {
+                        NavShortcut.BACK -> { state.goBack(); return@onPreviewKeyEvent true }
+                        NavShortcut.FORWARD -> { state.goForward(); return@onPreviewKeyEvent true }
+                        null -> {}
+                    }
                     val mod = if (isMac) e.isMetaPressed else e.isCtrlPressed
+                    if (e.type == KeyEventType.KeyDown && mod && e.key == Key.F) {
+                        state.requestSearchFocus()
+                        return@onPreviewKeyEvent true
+                    }
                     if (e.type == KeyEventType.KeyDown && mod && e.key == Key.N) {
                         state.newItemInFirstSelected()
                         true
@@ -69,8 +83,13 @@ fun App(state: AppState) {
 @Composable
 private fun MainPane(state: AppState, modifier: Modifier) {
     val screen by state.screen.collectAsState()
-    when (val sc = screen) {
-        Screen.ProjectItems -> ItemList(state, modifier)
-        is Screen.ItemEdit -> EditItemScreen(state, sc.itemId, modifier)
+    val token by state.restoreToken.collectAsState()
+    key(token) {
+        when (val sc = screen) {
+            Screen.ProjectItems -> ItemList(state, modifier)
+            Screen.Search -> SearchResults(state, modifier)
+            is Screen.ItemEdit -> EditItemScreen(state, sc.itemId, modifier)
+            Screen.Settings -> SettingsScreen(state, modifier)
+        }
     }
 }

@@ -53,6 +53,17 @@ class EditItemState private constructor(
             null -> null
         }
 
+    /** Puts the cursor/selection back into [field] (clamped to the text) and marks it focused. */
+    fun restoreSelection(field: EditField, start: Int, end: Int) {
+        fun clamp(v: TextFieldValue) =
+            v.copy(selection = TextRange(start.coerceIn(0, v.text.length), end.coerceIn(0, v.text.length)))
+        when (field) {
+            EditField.TITLE -> title = clamp(title)
+            EditField.BODY -> body = clamp(body)
+        }
+        focusedField = field
+    }
+
     private val lock = Any()
     private var dirty = false
     private var job: Job? = null
