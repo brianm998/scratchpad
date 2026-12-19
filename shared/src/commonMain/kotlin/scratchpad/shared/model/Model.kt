@@ -57,5 +57,7 @@ data class ItemFilter(val statusIds: Set<Long>, val priorities: Set<Priority>) {
 sealed class RepositoryException(message: String) : Exception(message) {
     class BlankName : RepositoryException("Name must not be blank")
     class DuplicateName(name: String) : RepositoryException("Name already exists: $name")
+    class BuiltIn(name: String) : RepositoryException("Built-in status cannot be changed: $name")
+    class InUse(name: String, count: Long) : RepositoryException("Status $name is used by $count items")
     class NotFound(what: String) : RepositoryException("Not found: $what")
 }

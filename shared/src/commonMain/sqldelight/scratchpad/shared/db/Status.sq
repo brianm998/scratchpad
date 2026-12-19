@@ -10,3 +10,15 @@ SELECT id, name, built_in, sort_order FROM status WHERE id = ?;
 insertStatus:
 INSERT INTO status (name, built_in, sort_order)
 VALUES (?, 0, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM status));
+
+renameStatus:
+UPDATE status SET name = ? WHERE id = ? AND built_in = 0;
+
+countItemsWithStatus:
+SELECT COUNT(*) FROM item WHERE status_id = ?;
+
+reassignItems:
+UPDATE item SET status_id = ? WHERE status_id = ?;
+
+deleteStatus:
+DELETE FROM status WHERE id = ? AND built_in = 0;

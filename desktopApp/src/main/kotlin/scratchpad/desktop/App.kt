@@ -39,6 +39,7 @@ import scratchpad.desktop.ui.edit.EditItemScreen
 import scratchpad.desktop.ui.ProjectPane
 import scratchpad.desktop.ui.TopBar
 import scratchpad.desktop.ui.search.SearchResults
+import scratchpad.desktop.ui.settings.SettingsScreen
 
 
 @Composable
@@ -88,6 +89,7 @@ private fun MainPane(state: AppState, modifier: Modifier) {
             Screen.ProjectItems -> ItemList(state, modifier)
             Screen.Search -> SearchResults(state, modifier)
             is Screen.ItemEdit -> EditItemScreen(state, sc.itemId, modifier)
+            Screen.Settings -> SettingsScreen(state, modifier)
         }
     }
 }
