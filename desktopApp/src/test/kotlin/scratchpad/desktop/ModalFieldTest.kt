@@ -2,6 +2,7 @@ package scratchpad.desktop
 
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -101,6 +102,47 @@ class ModalFieldTest {
             waitForIdle()
             assertEquals(Screen.ProjectItems, f.state.screen.value, "mode $mode")
         }
+        f.scope.cancel()
+    }
+
+    @Test
+    fun viIndicatorSwitchesBetweenNormalAndInsert() = runComposeUiTest {
+        val f = Fixture(KeyHandlerFactory::create)
+        val p = f.projects.create("Alpha")
+        val item = f.items.create(p.id, "title", "one\ntwo")
+        setContent { App(f.state) }
+        f.state.clickProject(p.id, toggle = false, range = false)
+        waitForIdle()
+        f.state.setEditingMode(EditingMode.VI)
+        f.state.openItem(item.id)
+        waitForIdle()
+
+        onNodeWithTag("edit-body").performClick()
+        waitForIdle()
+        onNodeWithTag("mode-indicator-body").assertTextEquals("-- NORMAL --")
+        onNodeWithTag("edit-body").performKeyInput { pressKey(Key.I) }
+        waitForIdle()
+        onNodeWithTag("mode-indicator-body").assertTextEquals("-- INSERT --")
+        onNodeWithTag("edit-body").performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        onNodeWithTag("mode-indicator-body").assertTextEquals("-- NORMAL --")
+        onNodeWithTag("mode-indicator-title").assertDoesNotExist()
+        f.scope.cancel()
+    }
+
+    @Test
+    fun newItemsOpenInInsertMode() = runComposeUiTest {
+        val f = Fixture(KeyHandlerFactory::create)
+        val p = f.projects.create("Alpha")
+        setContent { App(f.state) }
+        f.state.clickProject(p.id, toggle = false, range = false)
+        waitForIdle()
+        f.state.setEditingMode(EditingMode.VI)
+        f.state.newItem(p.id)
+        waitForIdle()
+        onNodeWithTag("edit-title").performClick()
+        waitForIdle()
+        onNodeWithTag("mode-indicator-title").assertTextEquals("-- INSERT --")
         f.scope.cancel()
     }
 }
