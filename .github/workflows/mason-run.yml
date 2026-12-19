@@ -95,11 +95,14 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
 
       - name: run
         shell: bash
+        env:
+          # As in ci.yml: Compose Desktop tests need headless AWT on a runner with no display.
+          JAVA_TOOL_OPTIONS: -Djava.awt.headless=true
         timeout-minutes: ${{ fromJSON(inputs.timeout_min) }}
         run: |
           set +e
