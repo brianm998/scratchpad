@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import scratchpad.shared.data.DatabaseFactory
+import scratchpad.shared.repo.ItemRepository
 import scratchpad.shared.repo.ProjectRepository
 import scratchpad.shared.repo.StatusRepository
 import java.nio.file.Files
@@ -25,10 +26,12 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class AppTest {
+    private val clipboard = FakeClipboard()
+
     private fun newState(scope: CoroutineScope): AppState {
         val dir = Files.createTempDirectory("scratchpad-test").toFile()
         val db = DatabaseFactory.open(dir)
-        return AppState(ProjectRepository(db), StatusRepository(db), scope)
+        return AppState(ProjectRepository(db), StatusRepository(db), ItemRepository(db), clipboard, scope)
     }
 
     @Test
