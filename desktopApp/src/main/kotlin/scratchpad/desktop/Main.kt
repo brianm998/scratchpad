@@ -11,16 +11,21 @@ import scratchpad.shared.data.DataDirectory
 import scratchpad.shared.data.DatabaseFactory
 import scratchpad.desktop.platform.AwtClipboardService
 import scratchpad.shared.nav.NavStateRepository
+import scratchpad.desktop.platform.DesktopFileOpener
+import scratchpad.shared.attach.AttachmentStore
 import scratchpad.shared.repo.ItemRepository
 import scratchpad.shared.repo.ProjectRepository
 import scratchpad.shared.repo.StatusRepository
 
 fun main() = application {
     val state = remember {
-        val db = DatabaseFactory.open(DataDirectory().ensureCreated())
+        val dir = DataDirectory().ensureCreated()
+        val db = DatabaseFactory.open(dir)
         AppState(
             ProjectRepository(db), StatusRepository(db), ItemRepository(db), AwtClipboardService(),
-            CoroutineScope(SupervisorJob() + Dispatchers.Default), navRepo = NavStateRepository(db),
+            CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            attachments = AttachmentStore(dir, db), fileOpener = DesktopFileOpener(),
+            navRepo = NavStateRepository(db),
         )
     }
     Window(onCloseRequest = { state.flushEdits(); exitApplication() }, title = AppInfo.name) {

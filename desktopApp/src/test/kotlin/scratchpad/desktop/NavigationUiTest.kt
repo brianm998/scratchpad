@@ -1,8 +1,6 @@
 package scratchpad.desktop
 
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.runComposeUiTest
@@ -125,19 +123,10 @@ class NavigationUiTest {
 
     @Test
     fun shortcutMapping() {
-        fun ev(k: Key, alt: Boolean = false, meta: Boolean = false): KeyEvent {
-            val mods = (if (alt) java.awt.event.InputEvent.ALT_DOWN_MASK else 0) or
-                (if (meta) java.awt.event.InputEvent.META_DOWN_MASK else 0)
-            val awt = java.awt.event.KeyEvent(
-                object : java.awt.Component() {}, java.awt.event.KeyEvent.KEY_PRESSED, 0L, mods,
-                k.nativeKeyCode, java.awt.event.KeyEvent.CHAR_UNDEFINED,
-            )
-            return KeyEvent(awt)
-        }
-        assertEquals(NavShortcut.BACK, navShortcut(ev(Key.DirectionLeft, alt = true), mac = false))
-        assertEquals(NavShortcut.FORWARD, navShortcut(ev(Key.DirectionRight, alt = true), mac = false))
-        assertEquals(NavShortcut.BACK, navShortcut(ev(Key.LeftBracket, meta = true), mac = true))
-        assertEquals(NavShortcut.FORWARD, navShortcut(ev(Key.RightBracket, meta = true), mac = true))
-        assertEquals(null, navShortcut(ev(Key.DirectionLeft), mac = false))
+        assertEquals(NavShortcut.BACK, navShortcut(Key.DirectionLeft, true, alt = true, meta = false, mac = false))
+        assertEquals(NavShortcut.FORWARD, navShortcut(Key.DirectionRight, true, alt = true, meta = false, mac = false))
+        assertEquals(NavShortcut.BACK, navShortcut(Key.LeftBracket, true, alt = false, meta = true, mac = true))
+        assertEquals(NavShortcut.FORWARD, navShortcut(Key.RightBracket, true, alt = false, meta = true, mac = true))
+        assertEquals(null, navShortcut(Key.DirectionLeft, true, alt = false, meta = false, mac = false))
     }
 }

@@ -13,18 +13,21 @@ val isMac: Boolean = System.getProperty("os.name").lowercase().contains("mac")
 enum class NavShortcut { BACK, FORWARD }
 
 /** Alt+Left/Right on Windows and Linux, Cmd+[ / Cmd+] on macOS. */
-fun navShortcut(e: KeyEvent, mac: Boolean = isMac): NavShortcut? {
-    if (e.type != KeyEventType.KeyDown) return null
+fun navShortcut(e: KeyEvent, mac: Boolean = isMac): NavShortcut? =
+    navShortcut(e.key, e.type == KeyEventType.KeyDown, e.isAltPressed, e.isMetaPressed, mac)
+
+fun navShortcut(key: Key, down: Boolean, alt: Boolean, meta: Boolean, mac: Boolean): NavShortcut? {
+    if (!down) return null
     return if (mac) {
-        if (!e.isMetaPressed) return null
-        when (e.key) {
+        if (!meta) return null
+        when (key) {
             Key.LeftBracket -> NavShortcut.BACK
             Key.RightBracket -> NavShortcut.FORWARD
             else -> null
         }
     } else {
-        if (!e.isAltPressed) return null
-        when (e.key) {
+        if (!alt) return null
+        when (key) {
             Key.DirectionLeft -> NavShortcut.BACK
             Key.DirectionRight -> NavShortcut.FORWARD
             else -> null

@@ -1,0 +1,56 @@
+package scratchpad.desktop.ui.edit
+
+import androidx.compose.foundation.ContextMenuArea
+import androidx.compose.foundation.ContextMenuItem
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import scratchpad.desktop.AppState
+import scratchpad.shared.attach.Attachment
+
+/** The icons of an item's attachments; double-click or "Open" opens, "Delete" asks first. */
+@Composable
+fun AttachmentStrip(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
+    val flow = remember(itemId) { app.observeAttachments(itemId) }
+    val attachments by flow.collectAsState(remember(itemId) { app.attachmentsOf(itemId) })
+    var pendingDelete by remember { mutableStateOf<Attachment?>(null) }
+    Row(modifier.testTag("attachment-slot"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        attachments.forEach { a ->
+            ContextMenuArea(items = {
+                listOf(
+                    ContextMenuItem("Open") { app.openAttachment(a) },
+                    ContextMenuItem("Delete") { pendingDelete = a },
+                )
+            }) {
+                AttachmentIcon(a, app.attachmentFile(a), onOpen = { app.openAttachment(a) })
+            }
+        }
+    }
+    pendingDelete?.let { a ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete attachment?") },
+            text = { Text("Delete \"${a.originalName}\" and its stored copy?") },
+            confirmButton = {
+                TextButton(
+                    onClick = { pendingDelete = null; app.deleteAttachment(a.id) },
+                    modifier = Modifier.testTag("attachment-delete-confirm"),
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton({ pendingDelete = null }, Modifier.testTag("attachment-delete-cancel")) { Text("Cancel") }
+            },
+        )
+    }
+}
