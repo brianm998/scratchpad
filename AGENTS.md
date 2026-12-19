@@ -8,6 +8,10 @@
   attachment store, copy formatter, navigation history, editing keymaps) and
   `desktopApp` (Compose UI and platform glue). Keep logic out of the UI so it
   can be unit-tested and reused on mobile later.
+- Put new desktop UI state and its actions in a new file of its own (a small
+  state holder that `AppState` holds), and add at most the one line that wires
+  it into `AppState.kt` or `Main.kt`; do not grow those two files, which every
+  desktop task edits.
 - Build and test: `./gradlew test`. Run: `./gradlew :desktopApp:run`.
 - UI tests must render offscreen (`runComposeUiTest`). Never open a window,
   take screenshots of the real screen, or run anything that shows on the
