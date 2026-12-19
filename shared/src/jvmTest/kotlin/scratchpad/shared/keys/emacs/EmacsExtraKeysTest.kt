@@ -141,3 +141,48 @@ class EmacsExtraKeysTest {
         assertEquals("| bb", s.shown)
     }
 }
+
+class EmacsRegionVerticalTest {
+    private val space = KeyInput(Keys.SPACE, null, ctrl = true)
+
+    @Test fun ctrlNExtendsRegionDownAndCtrlPBack() {
+        val s = Session("ab|c\ndef\nghi")
+        s.key(space)
+        s.key(ctrl("n")); s.key(ctrl("n"))
+        assertEquals("c\ndef\ngh", s.selected)
+        s.key(ctrl("p"))
+        assertEquals("c\nde", s.selected)
+    }
+}
+
+/** Pretends every 5 characters wrap onto a new visual line (no newlines in the text). */
+private class FiveWide(private val length: Int) : VisualLines {
+    override fun moveVertical(pos: Int, dir: Int, goalX: Int?): Pair<Int, Int> {
+        val x = goalX ?: (pos % 5)
+        val to = pos + dir * 5
+        return (if (to < 0 || to > length) pos else minOf(to - (to % 5) + x, length)) to x
+    }
+}
+
+class EmacsVisualLinesTest {
+    @Test fun ctrlNMovesByWrappedLineAndKeepsMark() {
+        val text = "abcdefghijklmnopqrstuvwxy"
+        val st0 = EmacsState(mark = 2)
+        val r = EmacsKeyHandler.handle(
+            st0, KeyInput("n", null, ctrl = true), EditorText(text, 2, 2, FiveWide(text.length)),
+            FieldKind.BODY, noClip,
+        )
+        assertEquals(7, r.text.cursor)
+        assertEquals(2, r.modeState.markAnchor())
+        val r2 = EmacsKeyHandler.handle(
+            r.modeState, KeyInput("n", null, ctrl = true), EditorText(text, 7, 7, FiveWide(text.length)),
+            FieldKind.BODY, noClip,
+        )
+        assertEquals(12, r2.text.cursor)
+        val back = EmacsKeyHandler.handle(
+            r2.modeState, KeyInput("p", null, ctrl = true), EditorText(text, 12, 12, FiveWide(text.length)),
+            FieldKind.BODY, noClip,
+        )
+        assertEquals(7, back.text.cursor)
+    }
+}
