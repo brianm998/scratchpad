@@ -13,6 +13,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -61,6 +64,7 @@ fun ModalTextField(
         TextField(
             value = value,
             onValueChange = { nv ->
+                if (KEYLOG) System.err.println("[keylog] onValueChange text-changed=${nv.text != value.text} sel=${nv.selection} mark=${modeState.markAnchor()}")
                 if (nv.text != value.text) {
                     modeState = handler.onTextChanged(
                         modeState,
@@ -75,12 +79,14 @@ fun ModalTextField(
             placeholder = placeholder,
             modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.then(if (fillHeight) Modifier.weight(1f) else Modifier)
                 .onPreviewKeyEvent { e ->
+                if (KEYLOG) System.err.println("[keylog] ${e.type} key=${e.key} ctrl=${e.isCtrlPressed} alt=${e.isAltPressed} shortcut=${isAppShortcut(e)}")
                 if (e.type != KeyEventType.KeyDown || isAppShortcut(e)) return@onPreviewKeyEvent false
                 val r = handler.handle(
                     modeState, e.toKeyInput(),
                     EditorText(value.text, value.selection.start, value.selection.end), field, clipboard,
                 )
                 modeState = r.modeState
+                if (KEYLOG) System.err.println("[keylog]   -> consumed=${r.consumed} mark=${r.modeState.markAnchor()} cursor=${r.text.cursor}")
                 if (!r.consumed) return@onPreviewKeyEvent false
                 onValueChange(
                     TextFieldValue(r.text.text, TextRange(r.text.selectionStart, r.text.selectionEnd)),
@@ -97,6 +103,8 @@ fun ModalTextField(
         if (focused) indicator(modeState)
     }
 }
+
+private val KEYLOG = System.getenv("SCRATCHPAD_KEYLOG") != null
 
 /** Highlights the emacs region between [mark] and [cursor] while the real selection stays collapsed. */
 private fun regionHighlight(mark: Int?, cursor: Int, color: Color): VisualTransformation =
