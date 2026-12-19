@@ -1,0 +1,26 @@
+selectProjectsWithCounts:
+SELECT p.id, p.name, p.created_at, COUNT(i.id) AS item_count
+FROM project p LEFT JOIN item i ON i.project_id = p.id
+GROUP BY p.id
+ORDER BY p.name COLLATE NOCASE, p.id;
+
+selectProjectById:
+SELECT id, name, created_at FROM project WHERE id = ?;
+
+selectProjectByName:
+SELECT id, name, created_at FROM project WHERE name = ?;
+
+insertProject:
+INSERT INTO project (name, created_at) VALUES (?, ?);
+
+renameProject:
+UPDATE project SET name = ? WHERE id = ?;
+
+deleteProject:
+DELETE FROM project WHERE id = ?;
+
+deleteItemsOfProject:
+DELETE FROM item WHERE project_id = ?;
+
+lastInsertRowId:
+SELECT last_insert_rowid();
