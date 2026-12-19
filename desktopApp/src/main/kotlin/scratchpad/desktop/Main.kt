@@ -1,11 +1,23 @@
 package scratchpad.desktop
 
+import androidx.compose.runtime.remember
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import scratchpad.shared.AppInfo
+import scratchpad.shared.data.DataDirectory
+import scratchpad.shared.data.DatabaseFactory
+import scratchpad.shared.repo.ProjectRepository
+import scratchpad.shared.repo.StatusRepository
 
 fun main() = application {
+    val state = remember {
+        val db = DatabaseFactory.open(DataDirectory().ensureCreated())
+        AppState(ProjectRepository(db), StatusRepository(db), CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    }
     Window(onCloseRequest = ::exitApplication, title = AppInfo.name) {
-        App()
+        App(state)
     }
 }
