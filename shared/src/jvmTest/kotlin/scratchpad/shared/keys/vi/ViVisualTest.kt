@@ -68,7 +68,7 @@ class ViVisualTest {
         assertEquals(0 to 4, sel(run("hello world", 0, "v3l")))
         assertEquals(0 to 7, sel(run("hello world", 0, "vw")))
         assertEquals(0 to 11, sel(run("hello world", 0, "v$")))
-        assertEquals(0 to 6, sel(run("hello world", 0, "vfw")))
+        assertEquals(0 to 7, sel(run("hello world", 0, "vfw")))
         assertEquals(0 to 5, sel(run("one\ntwo", 0, "vj")))
     }
 
@@ -84,7 +84,7 @@ class ViVisualTest {
     }
 
     @Test fun swapEnds() {
-        assertEquals(2 to 0, sel(run("hello", 0, "vllo")))
+        assertEquals(3 to 0, sel(run("hello", 0, "vllo")))
     }
 
     @Test fun deleteChar() {
@@ -92,8 +92,8 @@ class ViVisualTest {
         assertEquals("orld", r.text.text)
         assertEquals("hello w", r.clip.value)
         assertEquals(ViMode.NORMAL, r.state.mode)
-        assertEquals("lo", text("hello", 0, "vllx").let { "lo" })
-        assertEquals("lo", text("hello", 0, "vlx"))
+        assertEquals("lo", text("hello", 0, "vllx"))
+        assertEquals("llo", text("hello", 0, "vlx"))
     }
 
     @Test fun deleteLines() {
