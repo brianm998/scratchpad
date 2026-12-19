@@ -1,0 +1,52 @@
+CREATE TABLE project (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE status (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    built_in INTEGER NOT NULL DEFAULT 0,
+    sort_order INTEGER NOT NULL
+);
+
+INSERT OR IGNORE INTO status (name, built_in, sort_order) VALUES ('initial', 1, 0);
+INSERT OR IGNORE INTO status (name, built_in, sort_order) VALUES ('filed', 1, 1);
+INSERT OR IGNORE INTO status (name, built_in, sort_order) VALUES ('done', 1, 2);
+
+CREATE TABLE item (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES project(id),
+    status_id INTEGER NOT NULL REFERENCES status(id),
+    priority TEXT NOT NULL DEFAULT 'NORMAL' CHECK (priority IN ('LOW', 'NORMAL', 'HIGH', 'URGENT')),
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE attachment (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+    original_name TEXT NOT NULL,
+    stored_path TEXT NOT NULL,
+    mime_type TEXT,
+    size_bytes INTEGER NOT NULL,
+    added_at INTEGER NOT NULL
+);
+
+CREATE TABLE nav_entry (
+    position INTEGER PRIMARY KEY,
+    entry_json TEXT NOT NULL
+);
+
+CREATE TABLE nav_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    current_position INTEGER NOT NULL
+);
+
+CREATE TABLE setting (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL
+);
