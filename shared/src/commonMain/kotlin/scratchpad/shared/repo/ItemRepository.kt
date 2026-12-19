@@ -5,6 +5,7 @@ import app.cash.sqldelight.coroutines.mapToList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import scratchpad.shared.attach.AttachmentFileCleaner
 import scratchpad.shared.db.ScratchPadDatabase
 import scratchpad.shared.model.Clock
 import scratchpad.shared.model.Item
@@ -18,6 +19,7 @@ import scratchpad.shared.model.RepositoryException
 class ItemRepository(
     private val db: ScratchPadDatabase,
     private val clock: Clock = Clock.System,
+    private val attachmentFiles: AttachmentFileCleaner = AttachmentFileCleaner.None,
 ) {
     private val q get() = db.itemQueries
     private val statuses = StatusRepository(db)
@@ -49,7 +51,11 @@ class ItemRepository(
         get(id)!!
     }
 
-    fun delete(id: Long) = q.deleteItem(id)
+    /** Deletes the item, its attachment rows (cascade) and its stored attachment files. */
+    fun delete(id: Long) {
+        q.deleteItem(id)
+        attachmentFiles.deleteItemFiles(id)
+    }
 
     /** Marks the item done and returns its previous status id so the caller can undo. */
     fun complete(id: Long): Long = db.transactionWithResult {
