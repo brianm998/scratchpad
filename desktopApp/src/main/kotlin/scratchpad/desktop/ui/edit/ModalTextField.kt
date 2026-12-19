@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -40,19 +41,21 @@ fun ModalTextField(
     onFocusEffect: (KeyEffect) -> Unit,
     modifier: Modifier = Modifier,
     containerModifier: Modifier = Modifier,
+    isNewItem: Boolean = false,
     fillHeight: Boolean = false,
     singleLine: Boolean = false,
     placeholder: @Composable (() -> Unit)? = null,
-    indicator: @Composable (ModeState) -> Unit = {},
+    indicator: @Composable (ModeState) -> Unit = { ModeIndicator(it, field) },
 ) {
-    var modeState by remember(handler) { mutableStateOf(handler.initialState(field)) }
+    var modeState by remember(handler) { mutableStateOf(handler.initialState(field, isNewItem)) }
+    var focused by remember { mutableStateOf(false) }
     Column(containerModifier) {
         TextField(
             value = value,
             onValueChange = onValueChange,
             singleLine = singleLine,
             placeholder = placeholder,
-            modifier = modifier.fillMaxWidth().then(if (fillHeight) Modifier.weight(1f) else Modifier)
+            modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.then(if (fillHeight) Modifier.weight(1f) else Modifier)
                 .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown || isAppShortcut(e)) return@onPreviewKeyEvent false
                 val r = handler.handle(
@@ -73,6 +76,6 @@ fun ModalTextField(
                 true
             },
         )
-        indicator(modeState)
+        if (focused) indicator(modeState)
     }
 }

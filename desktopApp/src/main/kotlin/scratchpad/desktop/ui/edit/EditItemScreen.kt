@@ -60,6 +60,7 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
 
     val mode by app.editingMode.collectAsState()
     val handler = remember(mode, app) { app.keyHandlerFactory(mode) }
+    val isNew = remember(itemId) { app.isNewItem(itemId) }
     val onFocusEffect: (KeyEffect) -> Unit = { fx ->
         when (fx) {
             KeyEffect.FocusTitle -> titleFocus.requestFocus()
@@ -82,6 +83,7 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
                     value = state.title,
                     onValueChange = state::onTitleChange,
                     field = FieldKind.TITLE,
+                    isNewItem = isNew,
                     handler = handler,
                     clipboard = app.clipboardPort,
                     onFocusEffect = onFocusEffect,
@@ -119,6 +121,7 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
                 value = state.body,
                 onValueChange = state::onBodyChange,
                 field = FieldKind.BODY,
+                isNewItem = isNew,
                 handler = handler,
                 clipboard = app.clipboardPort,
                 onFocusEffect = onFocusEffect,
