@@ -1,0 +1,49 @@
+package scratchpad.desktop.ui.edit
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragData
+import androidx.compose.ui.draganddrop.dragData
+import androidx.compose.ui.graphics.Color
+import java.io.File
+import java.net.URI
+
+/** Converts dropped `file:` URIs to paths, skipping anything else. */
+fun dropUrisToPaths(uris: List<String>): List<String> = uris.mapNotNull {
+    try { File(URI(it)).path } catch (_: Exception) { null }
+}
+
+/** Makes the element a drop target for files; [onFiles] receives their paths. Highlights while dragging over. */
+@OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
+@Composable
+fun Modifier.fileDropTarget(onFiles: (List<String>) -> Unit): Modifier {
+    var hovering by remember { mutableStateOf(false) }
+    val target = remember {
+        object : DragAndDropTarget {
+            override fun onEntered(event: DragAndDropEvent) { hovering = true }
+            override fun onExited(event: DragAndDropEvent) { hovering = false }
+            override fun onEnded(event: DragAndDropEvent) { hovering = false }
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                hovering = false
+                val data = event.dragData() as? DragData.FilesList ?: return false
+                val paths = dropUrisToPaths(data.readFiles())
+                if (paths.isEmpty()) return false
+                onFiles(paths)
+                return true
+            }
+        }
+    }
+    return this
+        .background(if (hovering) Color(0x2237A0FF) else Color.Transparent)
+        .dragAndDropTarget(shouldStartDragAndDrop = { it.dragData() is DragData.FilesList }, target = target)
+}
