@@ -22,12 +22,13 @@ import scratchpad.shared.model.RepositoryException
 import scratchpad.shared.model.Status
 import scratchpad.shared.repo.ProjectRepository
 import scratchpad.shared.repo.StatusRepository
+import scratchpad.desktop.ui.edit.EditItemState
 
 sealed interface Screen {
     /** Grouped item list of the selected projects. */
     data object ProjectItems : Screen
 
-    /** Placeholder for the edit view (next task). */
+    /** Edit view of one item. */
     data class ItemEdit(val itemId: Long) : Screen
 }
 
@@ -37,7 +38,7 @@ class AppState(
     private val statusRepo: StatusRepository,
     private val itemRepo: ItemRepository,
     private val clipboard: ClipboardService,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
 ) {
     private val _projects = MutableStateFlow(projectRepo.list())
     val projects: StateFlow<List<ProjectSummary>> = _projects.asStateFlow()
@@ -105,6 +106,29 @@ class AppState(
 
     fun showList() {
         _screen.value = Screen.ProjectItems
+    }
+
+    /** Returns from the edit view to the list. */
+    fun closeItem() = showList()
+
+    private val editStates = mutableSetOf<EditItemState>()
+
+    /** Opens the edit state of an item (null if it no longer exists); pair with [closeEditState]. */
+    fun openEditState(itemId: Long): EditItemState? =
+        EditItemState.open(itemRepo, statusRepo, projectRepo, itemId, scope)?.also {
+            synchronized(editStates) { editStates += it }
+        }
+
+    /** Flushes pending edits and forgets the state; call when leaving the edit view. */
+    fun closeEditState(state: EditItemState) {
+        state.flush()
+        synchronized(editStates) { editStates -= state }
+    }
+
+    /** Writes pending edits of open edit views; call on app close. */
+    fun flushEdits() {
+        val open = synchronized(editStates) { editStates.toList() }
+        open.forEach { it.flush() }
     }
 
     /** Creates an empty item in [projectId] and opens it. */
