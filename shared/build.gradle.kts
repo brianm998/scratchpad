@@ -15,3 +15,8 @@ kotlin {
         }
     }
 }
+
+// Make `./gradlew test` run the JVM tests of this multiplatform module too.
+tasks.register("test") {
+    dependsOn("jvmTest")
+}
