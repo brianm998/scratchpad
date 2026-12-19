@@ -39,7 +39,11 @@ object ViKeyHandler : KeyHandler {
         clipboard: ClipboardPort,
     ): KeyResult {
         val s = state as? ViState ?: ViState()
-        return if (s.mode == ViMode.INSERT) handleInsert(s, input, text) else handleNormal(s, input, text, field, clipboard)
+        return when (s.mode) {
+            ViMode.INSERT -> handleInsert(s, input, text)
+            ViMode.VISUAL, ViMode.VISUAL_LINE -> handleVisual(s, input, text, field, clipboard)
+            ViMode.NORMAL -> handleNormal(s, input, text, field, clipboard)
+        }
     }
 
     private fun keyChar(i: KeyInput): Char? = i.char ?: i.key.singleOrNull()?.let { if (i.shift) it.uppercaseChar() else it }
@@ -59,7 +63,7 @@ object ViKeyHandler : KeyHandler {
         var undo = s.undo
         var redo = s.redo
         s.preInsert?.let { if (it.text != text.text) { undo = undo.push(it); redo = UndoStack() } }
-        val last = if (rec.isNotEmpty()) ViChange(rec, inserted) else s.lastChange
+        val last = if (rec.isNotEmpty()) ViChange(rec, inserted, s.visualExtent) else s.lastChange
         val ns = (r.modeState as ViState).copy(undo = undo, redo = redo, lastChange = last)
         return KeyResult(r.text, ns, r.consumed, r.effects)
     }
@@ -111,7 +115,12 @@ object ViKeyHandler : KeyHandler {
         var st = s.cleared().copy(recording = emptyList(), preInsert = null, insertStart = null)
         var cur = text
         val fx = mutableListOf<KeyEffect>()
-        for (k in keys) {
+        if (change.visual != null) {
+            val pos = normalPos(text)
+            val (lo, hi) = synthesize(text.text, pos, change.visual)
+            val r = visualOp(st, keyChar(keys[0]) ?: 'd', text.text, lo, hi, change.visual.linewise, field, clipboard)
+            if (r != null) { st = r.modeState as ViState; cur = r.text; fx += r.effects }
+        } else for (k in keys) {
             val r = normal(st, k, cur, field, clipboard)
             st = r.modeState as ViState; cur = r.text; fx += r.effects
         }
@@ -126,7 +135,7 @@ object ViKeyHandler : KeyHandler {
         val ns = st.copy(
             undo = if (changed) s.undo.push(text) else s.undo,
             redo = if (changed) UndoStack() else s.redo,
-            lastChange = ViChange(keys, change.insertText),
+            lastChange = ViChange(keys, change.insertText, change.visual),
             recording = emptyList(), preInsert = null, insertStart = null,
         )
         return KeyResult(cur, ns, true, fx)
@@ -247,6 +256,8 @@ object ViKeyHandler : KeyHandler {
             'J' -> if (field == FieldKind.TITLE) none() else edit(s.cleared(), t, pos, ViOperators.join(t, pos, n))
             '~' -> edit(s.cleared(), t, pos, ViOperators.tilde(t, pos, n))
             'p', 'P' -> paste(s, t, pos, n, ch == 'p', clipboard)
+            'v' -> enterVisual(s, t, pos, ViMode.VISUAL)
+            'V' -> enterVisual(s, t, pos, ViMode.VISUAL_LINE)
             'o' -> openLine(s, t, pos, field, below = true)
             'O' -> openLine(s, t, pos, field, below = false)
             else -> none()
@@ -288,13 +299,18 @@ object ViKeyHandler : KeyHandler {
         }
     }
 
-    private fun paste(s: ViState, t: String, pos: Int, n: Int, after: Boolean, clipboard: ClipboardPort): KeyResult {
+    /** The text `p` would put: the clipboard (taking the register's linewise flag when they match), else the register. */
+    private fun pasteRegister(s: ViState, clipboard: ClipboardPort): ViRegister? {
         val clip = clipboard.read()
-        val reg = when {
+        return when {
             clip == null -> s.register
             s.register?.text == clip -> s.register
             else -> ViRegister(clip, clip.endsWith("\n"))
-        } ?: return edit(s.cleared(), t, pos, null)
+        }
+    }
+
+    private fun paste(s: ViState, t: String, pos: Int, n: Int, after: Boolean, clipboard: ClipboardPort): KeyResult {
+        val reg = pasteRegister(s, clipboard) ?: return edit(s.cleared(), t, pos, null)
         if (reg.text.isEmpty()) return edit(s.cleared(), t, pos, null)
         return edit(s.cleared(), t, pos, ViOperators.paste(t, pos, n, after, reg))
     }
@@ -343,5 +359,122 @@ object ViKeyHandler : KeyHandler {
         val col = s.column ?: (pos - TextOps.lineStart(t, pos))
         val p = ViMotions.vertical(t, pos, n, col)
         return KeyResult(block(t, p), s.cleared(keepColumn = false).copy(column = col), true)
+    }
+
+    // ---- Visual modes ----
+
+    /** The field selection mirroring a Visual selection: the anchor end is the start, the head the cursor end. */
+    private fun visualText(t: String, mode: ViMode, anchor: Int, head: Int): EditorText {
+        if (mode == ViMode.VISUAL_LINE) {
+            val lo = TextOps.lineStart(t, minOf(anchor, head))
+            val hiEnd = TextOps.lineEnd(t, maxOf(anchor, head))
+            val hi = minOf(hiEnd + 1, t.length)
+            return if (head >= anchor) EditorText(t, lo, hi) else EditorText(t, hi, lo)
+        }
+        return if (head >= anchor) EditorText(t, anchor, minOf(head + 1, t.length))
+        else EditorText(t, minOf(anchor + 1, t.length), head)
+    }
+
+    private fun enterVisual(s: ViState, t: String, pos: Int, mode: ViMode): KeyResult {
+        val st = s.cleared().copy(mode = mode, anchor = pos, head = pos)
+        return KeyResult(visualText(t, mode, pos, pos), st, true)
+    }
+
+    private fun leaveVisual(s: ViState, t: String, head: Int, effects: List<KeyEffect> = emptyList()): KeyResult {
+        val st = ViState(ViMode.NORMAL, lastFind = s.lastFind, register = s.register, undo = s.undo, redo = s.redo, lastChange = s.lastChange)
+        return KeyResult(block(t, ViMotions.clamp(t, head)), st, true, effects)
+    }
+
+    private fun extentOf(t: String, lo: Int, hi: Int, linewise: Boolean): ViExtent {
+        val lines = t.substring(lo, hi).count { it == '\n' } + 1
+        return ViExtent(linewise, lines, if (lines == 1) hi - lo + 1 else hi - TextOps.lineStart(t, hi) + 1)
+    }
+
+    /** The inclusive `[lo, hi]` a repeated Visual change covers when started at [pos]. */
+    private fun synthesize(t: String, pos: Int, e: ViExtent): Pair<Int, Int> {
+        var h = pos
+        repeat(e.lines - 1) { h = TextOps.lineDown(t, h, 0) }
+        if (e.linewise) return pos to h
+        val ls = if (e.lines == 1) pos else TextOps.lineStart(t, h)
+        val hi = minOf(ls + e.chars - 1, maxOf(TextOps.lineEnd(t, h) - 1, ls))
+        return pos to maxOf(hi, pos)
+    }
+
+    private val visualOps = "dxXDyYcCSRJ~uU><pP"
+    private val visualMotions = "hjkl wWbBeE0^\$Ggf FtT;,".replace(" ", "") + " "
+
+    private fun handleVisual(s: ViState, input: KeyInput, text: EditorText, field: FieldKind, clipboard: ClipboardPort): KeyResult {
+        val t = text.text
+        val anchor = s.anchor.coerceIn(0, t.length)
+        val head = s.head.coerceIn(0, t.length)
+        val s0 = s.copy(anchor = anchor, head = head)
+        if (input.cmd || input.alt) return KeyResult(text, s0, false)
+        val mid = s.pendingG || s.pendingFind != null
+        val ch = keyChar(input)
+        fun stay(st: ViState = s0.cleared()) = KeyResult(visualText(t, st.mode, st.anchor, st.head), st, true)
+
+        if (!mid) {
+            if (isEscape(input)) return leaveVisual(s0, t, head)
+            if (input.key == Keys.TAB) return KeyResult(text, s0, false)
+            if (!input.ctrl && ch != null) {
+                val lo = minOf(anchor, head)
+                val hi = maxOf(anchor, head)
+                when {
+                    ch == 'v' -> return if (s.mode == ViMode.VISUAL) leaveVisual(s0, t, head) else stay(s0.cleared().copy(mode = ViMode.VISUAL))
+                    ch == 'V' -> return if (s.mode == ViMode.VISUAL_LINE) leaveVisual(s0, t, head) else stay(s0.cleared().copy(mode = ViMode.VISUAL_LINE))
+                    ch == 'o' -> return stay(s0.cleared().copy(anchor = head, head = anchor))
+                    ch in visualOps -> {
+                        val lw = s.mode == ViMode.VISUAL_LINE || ch in "XDYCSR"
+                        val key = KeyInput(ch.toString(), ch)
+                        val r = visualOp(s0, ch, t, lo, hi, lw, field, clipboard) ?: return leaveVisual(s0, t, head)
+                        val rs = r.modeState as ViState
+                        val base = rs.copy(undo = s.undo, redo = s.redo, lastChange = s.lastChange, recording = emptyList(), preInsert = null, insertStart = null)
+                        val ext = extentOf(t, lo, hi, lw)
+                        return when {
+                            rs.mode == ViMode.INSERT -> KeyResult(
+                                r.text,
+                                base.copy(recording = listOf(key), preInsert = text, insertStart = r.text, visualExtent = ext),
+                                true, r.effects,
+                            )
+                            r.text.text != t -> KeyResult(
+                                r.text,
+                                base.copy(undo = s.undo.push(text), redo = UndoStack(), lastChange = ViChange(listOf(key), "", ext)),
+                                true, r.effects,
+                            )
+                            else -> KeyResult(r.text, base, true, r.effects)
+                        }
+                    }
+                }
+            }
+            val named = input.key in setOf(Keys.LEFT, Keys.RIGHT, Keys.UP, Keys.DOWN, Keys.HOME, Keys.END, Keys.BACKSPACE)
+            val motionKey = ch != null && !input.ctrl && (ch in '0'..'9' || ch in visualMotions)
+            if (!named && !motionKey) return stay(s0.cleared())
+        }
+
+        // Motions (with counts, `g`, `f`...) reuse the Normal-mode parser on the cursor.
+        val r = normal(s0.copy(mode = ViMode.NORMAL), input, block(t, head), field, clipboard)
+        val rs = r.modeState as ViState
+        val newHead = if (r.text.text == t) normalPos(r.text) else head
+        val ns = rs.copy(mode = s.mode, anchor = anchor, head = newHead)
+        return KeyResult(visualText(t, s.mode, anchor, newHead), ns, true, r.effects)
+    }
+
+    /** Runs Visual operator [ch] over the inclusive span [lo]..[hi]; null when it cannot apply. */
+    private fun visualOp(s: ViState, ch: Char, t: String, lo: Int, hi: Int, lw: Boolean, field: FieldKind, clipboard: ClipboardPort): KeyResult? {
+        val base = s.cleared().copy(mode = ViMode.NORMAL, anchor = 0, head = 0)
+        val r = if (lw) ViRange(lo, hi, true) else ViRange(lo, minOf(hi + 1, t.length))
+        return when (ch) {
+            'd', 'x', 'X', 'D' -> edit(base, t, lo, ViOperators.apply('d', r, t, lo))
+            'y', 'Y' -> edit(base, t, lo, ViOperators.apply('y', r, t, lo))
+            'c', 'C', 'S', 'R' -> edit(base, t, lo, ViOperators.apply('c', r, t, lo))
+            '>', '<' -> edit(base, t, lo, ViOperators.indent(t, ViRange(lo, hi), ch == '<'))
+            '~', 'u', 'U' -> edit(base, t, lo, ViOperators.caseChange(t, r, ch))
+            'J' -> if (field == FieldKind.TITLE) null else edit(base, t, lo, ViOperators.join(t, lo, t.substring(lo, hi).count { it == '\n' } + 1))
+            'p', 'P' -> {
+                val reg = pasteRegister(s, clipboard)?.takeIf { it.text.isNotEmpty() } ?: return edit(base, t, lo, null)
+                edit(base, t, lo, ViOperators.replaceSelection(t, r, reg))
+            }
+            else -> null
+        }
     }
 }
