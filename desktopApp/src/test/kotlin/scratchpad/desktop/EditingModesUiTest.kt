@@ -96,7 +96,9 @@ class EditingModesUiTest {
     fun copyShortcutAndButton() = forEachCase { mode, mac ->
         val f = Fixture()
         open(f, mode, mac)
-        val expected = CopyFormatter.format("Title", "hello world", emptyList())
+        val expected = CopyFormatter.format(
+            "Title", "hello world", emptyList(), scratchpad.shared.settings.SettingsRepository.DEFAULT_TRAILING_COMMENT,
+        )
         chord(mac, Key.C, Key.C, shift = true)
         assertEquals(expected, f.clipboard.copied, "$mode mac=$mac shortcut")
         assertEquals("hello world", f.state.editSource!!.body.text)
