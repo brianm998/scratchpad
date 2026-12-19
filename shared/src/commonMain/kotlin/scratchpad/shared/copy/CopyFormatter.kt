@@ -1,5 +1,8 @@
 package scratchpad.shared.copy
 
+import scratchpad.shared.attach.Attachment
+import scratchpad.shared.attach.AttachmentKind
+
 /** Builds the text the Copy button puts on the clipboard. */
 object CopyFormatter {
     /**
@@ -23,4 +26,15 @@ object CopyFormatter {
         }
         return sb.toString()
     }
+
+    /**
+     * The text of [format] plus the image to offer as an image flavor: the first
+     * image attachment in list order, or null. With several images only the first
+     * is chosen; every attachment still appears by name in the text.
+     */
+    fun payload(title: String, body: String, attachments: List<Attachment>): CopyPayload =
+        CopyPayload(
+            format(title, body, attachments.map { it.originalName }),
+            attachments.firstOrNull { it.kind == AttachmentKind.IMAGE },
+        )
 }
