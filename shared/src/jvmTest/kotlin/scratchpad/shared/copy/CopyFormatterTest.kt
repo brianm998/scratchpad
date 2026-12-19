@@ -40,4 +40,19 @@ class CopyFormatterTest {
     fun emptyTitle() {
         assertEquals("# \n\nx", CopyFormatter.format("", "x", emptyList()))
     }
+
+    @Test
+    fun trailingCommentIsAppendedAfterBlankLine() {
+        assertEquals(
+            "# T\n\nbody\n\nAttachments:\n- a.png\n\nplan it",
+            CopyFormatter.format("T", "body", listOf("a.png"), "  plan it\n"),
+        )
+        assertEquals("# T\n\nbody\n\nplan it", CopyFormatter.format("T", "body", emptyList(), "plan it"))
+        assertEquals("# T\n\n\n\nplan it", CopyFormatter.format("T", "", emptyList(), "plan it"))
+    }
+
+    @Test
+    fun blankTrailingCommentAddsNothing() {
+        assertEquals(CopyFormatter.format("T", "body", emptyList()), CopyFormatter.format("T", "body", emptyList(), " \n "))
+    }
 }

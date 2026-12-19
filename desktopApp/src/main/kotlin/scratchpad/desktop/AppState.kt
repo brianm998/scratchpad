@@ -107,6 +107,23 @@ class AppState(
     }
 
 
+    private val _defaultTrailingComment =
+        MutableStateFlow(settingsRepo?.defaultTrailingComment() ?: SettingsRepository.DEFAULT_TRAILING_COMMENT)
+
+    /** Trailing comment given to each newly created project. */
+    val defaultTrailingComment: StateFlow<String> = _defaultTrailingComment.asStateFlow()
+
+    fun setDefaultTrailingComment(text: String) {
+        settingsRepo?.setDefaultTrailingComment(text)
+        _defaultTrailingComment.value = text
+    }
+
+    /** Sets the text appended to the Copy text of the project's items. */
+    fun setProjectTrailingComment(projectId: Long, text: String) {
+        projectRepo.setTrailingComment(projectId, text)
+        _projects.value = projectRepo.list()
+    }
+
     private val _projects = MutableStateFlow(projectRepo.list())
     val projects: StateFlow<List<ProjectSummary>> = _projects.asStateFlow()
 
@@ -310,7 +327,7 @@ class AppState(
 
     /** Creates and selects a project; returns false (with [newProjectError] set) on failure. */
     fun createProject(name: String): Boolean = try {
-        val p = projectRepo.create(name)
+        val p = projectRepo.create(name, _defaultTrailingComment.value)
         _projects.value = projectRepo.list()
         _selection.value = ProjectSelection().single(p.id)
         pushCurrentScreen()
@@ -487,7 +504,8 @@ class AppState(
 
     fun copyItem(id: Long) {
         val item = itemRepo.get(id) ?: return
-        clipboard.setText(CopyFormatter.format(item.title, item.body, itemRepo.attachmentNames(id)))
+        val comment = projectRepo.get(item.projectId)?.trailingComment.orEmpty()
+        clipboard.setText(CopyFormatter.format(item.title, item.body, itemRepo.attachmentNames(id), comment))
     }
 
     /** Opens the default mail client with the item's title as subject and its copy text as body. */

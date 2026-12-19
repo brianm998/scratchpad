@@ -90,6 +90,20 @@ fun SettingsScreen(state: AppState, modifier: Modifier = Modifier) {
         TextButton(onClick = { adding = true }, modifier = Modifier.testTag("status-add")) { Text("Add status") }
 
         Spacer(Modifier.padding(4.dp))
+        Text("Default trailing comment", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Appended to the Copy text of items. New projects start with this; each project can change its own.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        var defaultComment by remember { mutableStateOf(state.defaultTrailingComment.value) }
+        TextField(
+            value = defaultComment,
+            onValueChange = { defaultComment = it; state.setDefaultTrailingComment(it) },
+            minLines = 3,
+            modifier = Modifier.fillMaxWidth().testTag("default-trailing-comment"),
+        )
+
+        Spacer(Modifier.padding(4.dp))
         Text("Data folder", style = MaterialTheme.typography.titleMedium)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(state.dataDir?.path ?: "Unknown", modifier = Modifier.weight(1f).testTag("data-folder-path"))
