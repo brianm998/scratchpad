@@ -18,3 +18,8 @@ DELETE FROM attachment WHERE id = ?;
 
 lastInsertRowId:
 SELECT last_insert_rowid();
+
+-- The FTS triggers insert into a virtual table, which changes last_insert_rowid(),
+-- so read the new attachment id from the table itself (inside the inserting transaction).
+selectLastAttachmentId:
+SELECT COALESCE(MAX(id), 0) FROM attachment;
