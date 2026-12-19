@@ -4,7 +4,6 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import scratchpad.shared.db.ScratchPadDatabase
 import scratchpad.shared.model.Clock
 import scratchpad.shared.model.RepositoryException
@@ -46,13 +45,13 @@ class AttachmentStore(
         return get(id)!!
     }
 
-    fun get(id: Long): Attachment? = q.selectAttachmentById(id).executeAsOneOrNull()?.toModel()
+    fun get(id: Long): Attachment? = q.selectAttachmentById(id, mapper).executeAsOneOrNull()
 
     fun listForItem(itemId: Long): List<Attachment> =
-        q.selectAttachmentsForItem(itemId).executeAsList().map { it.toModel() }
+        q.selectAttachmentsForItem(itemId, mapper).executeAsList()
 
     fun observeForItem(itemId: Long): Flow<List<Attachment>> =
-        q.selectAttachmentsForItem(itemId).asFlow().mapToList(Dispatchers.Default).map { rows -> rows.map { it.toModel() } }
+        q.selectAttachmentsForItem(itemId, mapper).asFlow().mapToList(Dispatchers.Default)
 
     /** Absolute location of the stored copy. */
     fun fileFor(attachment: Attachment): File = File(dataDir, attachment.storedPath)
@@ -75,6 +74,7 @@ class AttachmentStore(
         return AttachmentKind.mimeByExtension[AttachmentKind.extension(file.name)]
     }
 
-    private fun scratchpad.shared.db.Attachment.toModel() =
-        Attachment(id, item_id, original_name, stored_path, mime_type, size_bytes, added_at)
+    private val mapper = { id: Long, itemId: Long, name: String, path: String, mime: String?, size: Long, added: Long ->
+        Attachment(id, itemId, name, path, mime, size, added)
+    }
 }
