@@ -69,29 +69,29 @@ class EditItemState private constructor(
         if (changed) scheduleSave()
     }
 
-    fun setProject(id: Long) {
+    fun selectProject(id: Long) {
         projectId = id
         flushNow()
     }
 
-    fun setStatus(id: Long) {
+    fun selectStatus(id: Long) {
         statusId = id
         flushNow()
     }
 
-    fun setPriority(p: Priority) {
+    fun selectPriority(p: Priority) {
         priority = p
         flushNow()
     }
 
     /** Creates a project and assigns the item to it; throws RepositoryException on a bad name. */
     fun createProjectAndAssign(name: String) {
-        setProject(projectRepo.create(name).id)
+        selectProject(projectRepo.create(name).id)
     }
 
     /** Adds a status and assigns it; throws RepositoryException on a bad name. */
     fun createStatusAndAssign(name: String) {
-        setStatus(statusRepo.add(name).id)
+        selectStatus(statusRepo.add(name).id)
     }
 
     /** Completes the item (saving pending edits first) and returns the previous status id. */

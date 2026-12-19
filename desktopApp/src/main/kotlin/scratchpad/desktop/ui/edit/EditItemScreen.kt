@@ -61,9 +61,9 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
                 Box(Modifier.testTag("attachment-slot"))
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ProjectPicker(projects.map { it.project }, state.projectId, state::setProject) { newProject = true }
-                StatusPicker(statuses, state.statusId, state::setStatus) { newStatus = true }
-                PriorityPicker(state.priority, state::setPriority)
+                ProjectPicker(projects.map { it.project }, state.projectId, state::selectProject) { newProject = true }
+                StatusPicker(statuses, state.statusId, state::selectStatus) { newStatus = true }
+                PriorityPicker(state.priority, state::selectPriority)
                 CopyButton(onCopy = { state.flush(); app.copyItem(itemId) }, tag = "edit-copy")
                 CompleteButton(
                     onComplete = {
