@@ -178,6 +178,33 @@ class ModalFieldTest {
     }
 
     @Test
+    fun emacsCtrlNMovesByWrappedLine() = runComposeUiTest {
+        val f = Fixture(KeyHandlerFactory::create)
+        val p = f.projects.create("Alpha")
+        val item = f.items.create(p.id, "t")
+        f.state.setEditingMode(EditingMode.EMACS)
+        setContent { App(f.state) }
+        f.state.clickProject(p.id, toggle = false, range = false)
+        waitForIdle()
+        f.state.openItem(item.id)
+        waitForIdle()
+        onNodeWithTag("edit-body").performClick()
+        onNodeWithTag("edit-body").performTextInput("word ".repeat(300))
+        waitForIdle()
+        fun ctrl(k: Key) = onNodeWithTag("edit-body").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(k) } }
+        ctrl(Key.A)
+        f.state.editSource!!.body.selection.let { assertEquals(0, it.end) }
+        ctrl(Key.N)
+        waitForIdle()
+        val down = f.state.editSource!!.body.selection.end
+        assertTrue(down in 1 until 1500, "C-n should move to the next wrapped line, was $down")
+        ctrl(Key.P)
+        waitForIdle()
+        assertEquals(0, f.state.editSource!!.body.selection.end)
+        f.scope.cancel()
+    }
+
+    @Test
     fun viIndicatorSwitchesBetweenNormalAndInsert() = runComposeUiTest {
         val f = Fixture(KeyHandlerFactory::create)
         val p = f.projects.create("Alpha")

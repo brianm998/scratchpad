@@ -30,8 +30,24 @@ data class KeyInput(
     val cmd: Boolean = false,
 )
 
+/** Screen layout of a field, so C-n / C-p can move by wrapped (visual) line like emacs does. */
+interface VisualLines {
+    /**
+     * Moves [pos] one visual line up ([dir] -1) or down (+1), keeping the horizontal position
+     * [goalX] (null: the current one). Returns the new offset and the goal x to keep, or the
+     * unchanged offset on the first/last visual line.
+     */
+    fun moveVertical(pos: Int, dir: Int, goalX: Int?): Pair<Int, Int>
+}
+
 /** Text of a field with its selection; [selectionStart] == [selectionEnd] is a cursor. */
-data class EditorText(val text: String, val selectionStart: Int = text.length, val selectionEnd: Int = selectionStart) {
+data class EditorText(
+    val text: String,
+    val selectionStart: Int = text.length,
+    val selectionEnd: Int = selectionStart,
+    /** How the field wraps the text on screen, when the UI can tell; null means logical lines only. */
+    val visual: VisualLines? = null,
+) {
     init {
         require(selectionStart in 0..text.length && selectionEnd in 0..text.length) { "selection outside text" }
     }
