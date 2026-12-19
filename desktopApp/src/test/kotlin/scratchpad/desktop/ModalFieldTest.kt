@@ -4,6 +4,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
@@ -101,6 +102,30 @@ class ModalFieldTest {
             waitForIdle()
             assertEquals(Screen.ProjectItems, f.state.screen.value, "mode $mode")
         }
+        f.scope.cancel()
+    }
+
+    @Test
+    fun emacsKillAndYankRestoresText() = runComposeUiTest {
+        val f = Fixture(KeyHandlerFactory::create)
+        val p = f.projects.create("Alpha")
+        val item = f.items.create(p.id, "t")
+        f.state.setEditingMode(EditingMode.EMACS)
+        setContent { App(f.state) }
+        f.state.clickProject(p.id, toggle = false, range = false)
+        waitForIdle()
+        f.state.openItem(item.id)
+        waitForIdle()
+        onNodeWithTag("edit-body").performClick()
+        onNodeWithTag("edit-body").performTextInput("hello world")
+        waitForIdle()
+        onNodeWithTag("edit-body").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.A) } }
+        onNodeWithTag("edit-body").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.K) } }
+        waitForIdle()
+        assertEquals("", f.state.editSource!!.body.text)
+        onNodeWithTag("edit-body").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Y) } }
+        waitForIdle()
+        assertEquals("hello world", f.state.editSource!!.body.text)
         f.scope.cancel()
     }
 }

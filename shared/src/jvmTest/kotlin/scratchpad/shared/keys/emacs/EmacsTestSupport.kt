@@ -21,3 +21,35 @@ internal fun run(
     val r = EmacsKeyHandler.handle(state, input, EditorText(before.replace("|", ""), c), field, noClip)
     return r.text.text.let { it.substring(0, r.text.cursor) + "|" + it.substring(r.text.cursor) } to r
 }
+
+internal class FakeClip(var content: String? = null) : ClipboardPort {
+    override fun read() = content
+    override fun write(text: String) { content = text }
+}
+
+/** Drives the handler over a sequence of keys like the desktop glue does, applying clipboard effects. */
+internal class Session(start: String, val clip: FakeClip = FakeClip()) {
+    var text = EditorText(start.replace("|", ""), start.indexOf('|').let { if (it < 0) start.length else it })
+    var state: ModeState = EmacsState()
+
+    fun key(input: KeyInput) {
+        val r = EmacsKeyHandler.handle(state, input, text, FieldKind.BODY, clip)
+        state = r.modeState
+        text = r.text
+        r.effects.forEach { if (it is KeyEffect.WriteClipboard) clip.write(it.text) }
+    }
+
+    fun type(chars: String) {
+        for (c in chars) {
+            key(KeyInput(c.toString(), c))
+            val old = text
+            val nt = EditorText(old.text.substring(0, old.selectionStart) + c + old.text.substring(old.selectionEnd), old.selectionStart + 1)
+            text = nt
+            state = EmacsKeyHandler.onTextChanged(state, old, nt)
+        }
+    }
+
+    /** Text with '|' at the cursor, and '[' ']' omitted; selection reported separately. */
+    val shown: String get() = text.text.let { it.substring(0, text.cursor) + "|" + it.substring(text.cursor) }
+    val selected: String get() = text.text.substring(minOf(text.selectionStart, text.selectionEnd), maxOf(text.selectionStart, text.selectionEnd))
+}

@@ -49,7 +49,16 @@ fun ModalTextField(
     Column(containerModifier) {
         TextField(
             value = value,
-            onValueChange = onValueChange,
+            onValueChange = { nv ->
+                if (nv.text != value.text) {
+                    modeState = handler.onTextChanged(
+                        modeState,
+                        EditorText(value.text, value.selection.start, value.selection.end),
+                        EditorText(nv.text, nv.selection.start, nv.selection.end),
+                    )
+                }
+                onValueChange(nv)
+            },
             singleLine = singleLine,
             placeholder = placeholder,
             modifier = modifier.fillMaxWidth().then(if (fillHeight) Modifier.weight(1f) else Modifier)
