@@ -131,6 +131,38 @@ class ModalFieldTest {
     }
 
     @Test
+    fun emacsMarkSelectsKillsAndYanks() = runComposeUiTest {
+        val f = Fixture(KeyHandlerFactory::create)
+        val p = f.projects.create("Alpha")
+        val item = f.items.create(p.id, "t")
+        f.state.setEditingMode(EditingMode.EMACS)
+        setContent { App(f.state) }
+        f.state.clickProject(p.id, toggle = false, range = false)
+        waitForIdle()
+        f.state.openItem(item.id)
+        waitForIdle()
+        onNodeWithTag("edit-body").performClick()
+        onNodeWithTag("edit-body").performTextInput("hello world")
+        waitForIdle()
+        fun ctrl(k: Key) = onNodeWithTag("edit-body").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(k) } }
+        ctrl(Key.A)
+        ctrl(Key.Spacebar)
+        repeat(5) { ctrl(Key.F) }
+        waitForIdle()
+        val sel = f.state.editSource!!.body.selection
+        assertEquals(0, minOf(sel.start, sel.end))
+        assertEquals(5, maxOf(sel.start, sel.end))
+        ctrl(Key.W)
+        waitForIdle()
+        assertEquals(" world", f.state.editSource!!.body.text)
+        ctrl(Key.E)
+        ctrl(Key.Y)
+        waitForIdle()
+        assertEquals(" worldhello", f.state.editSource!!.body.text)
+        f.scope.cancel()
+    }
+
+    @Test
     fun viIndicatorSwitchesBetweenNormalAndInsert() = runComposeUiTest {
         val f = Fixture(KeyHandlerFactory::create)
         val p = f.projects.create("Alpha")
