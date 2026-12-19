@@ -20,6 +20,7 @@ next = "test"
 [step.test]
 type = "test"
 category = "testing"
+suites = ["gradle"]
 max_rounds = 3
 on_red = "develop"
 next = "land"
@@ -29,3 +30,16 @@ type = "landing"
 category = "landing"
 max_rounds = 3
 on_red = "develop"
+
+# Gradle build and tests (JDK 21 only; the wrapper downloads the rest).
+[suite.gradle]
+# scripts/check.sh runs the tests; the per-class XML files of both modules are joined into one
+# file for `results_file`, and Gradle's exit status is kept.
+command = '''scripts/check.sh; rc=$?; mkdir -p build; { echo '<testsuites>'; for f in */build/test-results/*/TEST-*.xml; do [ -f "$f" ] && sed '1{/^<?xml/d;}' "$f"; done; echo '</testsuites>'; } > build/mason-test-results.xml; exit $rc'''
+parser = "junit"
+results_file = "build/mason-test-results.xml"
+min_tests = 2
+level = "unit"
+
+[binding.unit]
+when = ["development", "test_step"]
