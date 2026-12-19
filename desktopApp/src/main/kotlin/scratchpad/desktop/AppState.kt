@@ -505,7 +505,19 @@ class AppState(
     fun copyItem(id: Long) {
         val item = itemRepo.get(id) ?: return
         val comment = projectRepo.get(item.projectId)?.trailingComment.orEmpty()
-        clipboard.setText(CopyFormatter.format(item.title, item.body, itemRepo.attachmentNames(id), comment))
+        val payload = CopyFormatter.payload(item.title, item.body, attachmentsOf(id), comment)
+        val image = payload.image
+        val png = image?.let { encodePng(attachmentFile(it)) }
+        if (png == null) clipboard.setText(payload.text) else clipboard.setItem(payload.text, png)
+    }
+
+    /** PNG bytes of the image file, or null when it cannot be read or decoded (HEIC, SVG, ...). */
+    private fun encodePng(file: File): ByteArray? = try {
+        val img = javax.imageio.ImageIO.read(file)
+        if (img == null) null else java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(img, "png", it) }.toByteArray()
+    } catch (_: Exception) {
+        null
+
     }
 
     /** Opens the default mail client with the item's title as subject and its copy text as body. */

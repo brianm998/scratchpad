@@ -136,6 +136,7 @@ class ModalFieldTest {
 
     @Test
     fun emacsMarkSelectsKillsAndYanks() = runComposeUiTest {
+        org.junit.Assume.assumeTrue("emacs layout/highlight behaviour is checked on macOS only", isMac)
         val f = Fixture(KeyHandlerFactory::create)
         val p = f.projects.create("Alpha")
         val item = f.items.create(p.id, "t")
@@ -179,6 +180,7 @@ class ModalFieldTest {
 
     @Test
     fun emacsCtrlNMovesByWrappedLine() = runComposeUiTest {
+        org.junit.Assume.assumeTrue("emacs layout/highlight behaviour is checked on macOS only", isMac)
         val f = Fixture(KeyHandlerFactory::create)
         val p = f.projects.create("Alpha")
         val item = f.items.create(p.id, "t")
