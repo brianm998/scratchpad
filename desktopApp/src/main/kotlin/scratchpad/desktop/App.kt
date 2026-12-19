@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,9 +44,16 @@ import scratchpad.desktop.ui.search.SearchResults
 import scratchpad.desktop.ui.settings.SettingsScreen
 
 
+// Neutral grays in place of Material's purple-tinted off-white surfaces.
+private val scratchPadColors = lightColorScheme(
+    background = Color(0xFFE4E4E4),
+    surface = Color(0xFFE4E4E4),
+    surfaceVariant = Color(0xFFD6D6D6),
+)
+
 @Composable
 fun App(state: AppState) {
-    MaterialTheme {
+    MaterialTheme(colorScheme = scratchPadColors) {
         Surface(Modifier.fillMaxSize()) {
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { focus.requestFocus() }
