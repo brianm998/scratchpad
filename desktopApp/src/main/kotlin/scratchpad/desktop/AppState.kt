@@ -110,7 +110,7 @@ class AppState(
     private val _defaultTrailingComment =
         MutableStateFlow(settingsRepo?.defaultTrailingComment() ?: SettingsRepository.DEFAULT_TRAILING_COMMENT)
 
-    /** Trailing comment given to each newly created project. */
+    /** Trailing comment appended on Copy for projects that have no comment of their own. */
     val defaultTrailingComment: StateFlow<String> = _defaultTrailingComment.asStateFlow()
 
     fun setDefaultTrailingComment(text: String) {
@@ -118,8 +118,8 @@ class AppState(
         _defaultTrailingComment.value = text
     }
 
-    /** Sets the text appended to the Copy text of the project's items. */
-    fun setProjectTrailingComment(projectId: Long, text: String) {
+    /** Sets the project's own trailing comment ("" for none), or null to use the default. */
+    fun setProjectTrailingComment(projectId: Long, text: String?) {
         projectRepo.setTrailingComment(projectId, text)
         _projects.value = projectRepo.list()
     }
@@ -327,7 +327,7 @@ class AppState(
 
     /** Creates and selects a project; returns false (with [newProjectError] set) on failure. */
     fun createProject(name: String): Boolean = try {
-        val p = projectRepo.create(name, _defaultTrailingComment.value)
+        val p = projectRepo.create(name)
         _projects.value = projectRepo.list()
         _selection.value = ProjectSelection().single(p.id)
         pushCurrentScreen()
@@ -504,7 +504,7 @@ class AppState(
 
     fun copyItem(id: Long) {
         val item = itemRepo.get(id) ?: return
-        val comment = projectRepo.get(item.projectId)?.trailingComment.orEmpty()
+        val comment = projectRepo.get(item.projectId)?.trailingComment ?: _defaultTrailingComment.value
         clipboard.setText(CopyFormatter.format(item.title, item.body, itemRepo.attachmentNames(id), comment))
     }
 

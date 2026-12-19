@@ -51,7 +51,10 @@ class EditItemTest {
         onNodeWithTag("edit-title").performTextInput("Title")
         onNodeWithTag("edit-body").performTextInput("Body")
         onNodeWithTag("edit-copy").performClick()
-        assertEquals("# Title\n\nBody", f.clipboard.copied)
+        assertEquals(
+            "# Title\n\nBody\n\n" + scratchpad.shared.settings.SettingsRepository.DEFAULT_TRAILING_COMMENT,
+            f.clipboard.copied,
+        )
         eventually { f.items.get(id)?.let { it.title == "Title" && it.body == "Body" } == true }
         val reopened = ItemRepository(DatabaseFactory.open(f.dir)).get(id)!!
         assertEquals("Title", reopened.title)

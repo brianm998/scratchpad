@@ -92,7 +92,7 @@ fun SettingsScreen(state: AppState, modifier: Modifier = Modifier) {
         Spacer(Modifier.padding(4.dp))
         Text("Default trailing comment", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Appended to the Copy text of items. New projects start with this; each project can change its own.",
+            "Appended to the Copy text of every item, unless its project sets its own. Leave empty for none.",
             style = MaterialTheme.typography.bodySmall,
         )
         var defaultComment by remember { mutableStateOf(state.defaultTrailingComment.value) }

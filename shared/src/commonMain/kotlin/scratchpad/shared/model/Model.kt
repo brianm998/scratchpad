@@ -12,10 +12,11 @@ fun interface Clock {
 internal expect fun currentEpochMillis(): Long
 
 /**
- * [trailingComment] is appended to the Copy text of the project's items
- * (blank means nothing is appended).
+ * [trailingComment] is appended to the Copy text of the project's items.
+ * Null means the project uses the default from Settings; an empty string
+ * means it appends nothing.
  */
-data class Project(val id: Long, val name: String, val createdAt: Long, val trailingComment: String = "")
+data class Project(val id: Long, val name: String, val createdAt: Long, val trailingComment: String? = null)
 
 data class ProjectSummary(val project: Project, val itemCount: Long)
 

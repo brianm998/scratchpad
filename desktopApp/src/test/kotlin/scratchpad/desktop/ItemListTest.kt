@@ -81,7 +81,10 @@ class ItemListTest {
         waitUntil { count("copy-${item.id}") == 1 }
         onNodeWithTag("copy-${item.id}").performClick()
         waitForIdle()
-        assertEquals(CopyFormatter.format("Title", "Body text", emptyList()), f.clipboard.copied)
+        assertEquals(
+            CopyFormatter.format("Title", "Body text", emptyList(), scratchpad.shared.settings.SettingsRepository.DEFAULT_TRAILING_COMMENT),
+            f.clipboard.copied,
+        )
         onNodeWithText("Copied").assertIsDisplayed()
         f.scope.cancel()
     }
@@ -113,40 +116,38 @@ class ItemListTest {
     }
 
     @Test
-    fun copyAppendsProjectTrailingComment() {
-        val f = fixture()
-        val p = f.projects.create("P")
-        val item = f.items.create(p.id, "Title")
-        f.state.copyItem(item.id)
-        assertEquals(CopyFormatter.format("Title", "", emptyList()), f.clipboard.copied)
-        f.state.setProjectTrailingComment(p.id, "do the thing")
-        f.state.copyItem(item.id)
-        assertEquals(CopyFormatter.format("Title", "", emptyList(), "do the thing"), f.clipboard.copied)
-        f.scope.cancel()
-    }
-
-    @Test
-    fun newProjectsStartWithTheDefaultTrailingComment() {
+    fun copyAppendsProjectOrDefaultTrailingComment() {
         val dir = Files.createTempDirectory("scratchpad-test").toFile()
         val db = DatabaseFactory.open(dir)
         val projects = ProjectRepository(db)
+        val items = ItemRepository(db)
+        val clipboard = FakeClipboard()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val state = AppState(
-            projects, StatusRepository(db), ItemRepository(db), FakeClipboard(), scope,
+            projects, StatusRepository(db), items, clipboard, scope,
             settingsRepo = scratchpad.shared.settings.SettingsRepository(db),
         )
-        assertTrue(state.createProject("A"))
-        assertEquals(
-            scratchpad.shared.settings.SettingsRepository.DEFAULT_TRAILING_COMMENT,
-            projects.list().single().project.trailingComment,
-        )
+        val p = projects.create("P")
+        val item = items.create(p.id, "Title")
+        val default = scratchpad.shared.settings.SettingsRepository.DEFAULT_TRAILING_COMMENT
+        // No comment of its own: the default is appended.
+        state.copyItem(item.id)
+        assertEquals(CopyFormatter.format("Title", "", emptyList(), default), clipboard.copied)
         state.setDefaultTrailingComment("changed")
-        assertTrue(state.createProject("B"))
-        assertEquals("changed", projects.list().first { it.project.name == "B" }.project.trailingComment)
-        assertEquals(
-            scratchpad.shared.settings.SettingsRepository.DEFAULT_TRAILING_COMMENT,
-            projects.list().first { it.project.name == "A" }.project.trailingComment,
-        )
+        state.copyItem(item.id)
+        assertEquals(CopyFormatter.format("Title", "", emptyList(), "changed"), clipboard.copied)
+        // Its own comment wins.
+        state.setProjectTrailingComment(p.id, "do the thing")
+        state.copyItem(item.id)
+        assertEquals(CopyFormatter.format("Title", "", emptyList(), "do the thing"), clipboard.copied)
+        // Empty means nothing is appended.
+        state.setProjectTrailingComment(p.id, "")
+        state.copyItem(item.id)
+        assertEquals(CopyFormatter.format("Title", "", emptyList()), clipboard.copied)
+        // Back to the default.
+        state.setProjectTrailingComment(p.id, null)
+        state.copyItem(item.id)
+        assertEquals(CopyFormatter.format("Title", "", emptyList(), "changed"), clipboard.copied)
         scope.cancel()
     }
 }

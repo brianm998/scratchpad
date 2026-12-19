@@ -25,15 +25,15 @@ class ProjectRepository(
         return name
     }
 
-    fun create(name: String, trailingComment: String = ""): Project = db.transactionWithResult {
+    fun create(name: String, trailingComment: String? = null): Project = db.transactionWithResult {
         val n = checkName(name)
         val now = clock.nowMillis()
-        q.insertProject(n, now, trailingComment)
+        q.insertProject(n, now, trailingComment.orEmpty(), if (trailingComment != null) 1L else 0L)
         Project(q.lastInsertRowId().executeAsOne(), n, now, trailingComment)
     }
 
     fun get(id: Long): Project? =
-        q.selectProjectById(id).executeAsOneOrNull()?.let { Project(it.id, it.name, it.created_at, it.trailing_comment) }
+        q.selectProjectById(id).executeAsOneOrNull()?.let { Project(it.id, it.name, it.created_at, override(it.has_trailing_comment, it.trailing_comment)) }
 
     /** Projects ordered by name with the total number of items in each. */
     fun observeAll(): Flow<List<ProjectSummary>> =
@@ -43,7 +43,7 @@ class ProjectRepository(
     fun list(): List<ProjectSummary> = q.selectProjectsWithCounts().executeAsList().map(::toSummary)
 
     private fun toSummary(r: scratchpad.shared.db.SelectProjectsWithCounts) =
-        ProjectSummary(Project(r.id, r.name, r.created_at, r.trailing_comment), r.item_count)
+        ProjectSummary(Project(r.id, r.name, r.created_at, override(r.has_trailing_comment, r.trailing_comment)), r.item_count)
 
     fun rename(id: Long, newName: String): Project = db.transactionWithResult {
         val current = get(id) ?: throw RepositoryException.NotFound("project $id")
@@ -52,14 +52,19 @@ class ProjectRepository(
         current.copy(name = n)
     }
 
-    /** Sets the text appended to the Copy text of the project's items. */
-    fun setTrailingComment(id: Long, text: String) {
-        q.setTrailingComment(text, id)
+    /** Sets the project's own trailing comment ("" for none), or null to use the default again. */
+    fun setTrailingComment(id: Long, text: String?) {
+        q.setTrailingComment(text.orEmpty(), if (text != null) 1L else 0L, id)
     }
 
     /** Deletes the project and all its items (their attachment rows cascade). */
     fun delete(id: Long) = db.transaction {
         q.deleteItemsOfProject(id)
         q.deleteProject(id)
+    }
+
+    companion object {
+        /** The project's own trailing comment, or null when it uses the default. */
+        fun override(has: Long, text: String): String? = if (has != 0L) text else null
     }
 }
