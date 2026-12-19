@@ -38,6 +38,7 @@ import scratchpad.desktop.ui.ItemList
 import scratchpad.desktop.ui.edit.EditItemScreen
 import scratchpad.desktop.ui.ProjectPane
 import scratchpad.desktop.ui.TopBar
+import scratchpad.desktop.ui.search.SearchResults
 import scratchpad.desktop.ui.settings.SettingsScreen
 
 
@@ -55,6 +56,10 @@ fun App(state: AppState) {
                         null -> {}
                     }
                     val mod = if (isMac) e.isMetaPressed else e.isCtrlPressed
+                    if (e.type == KeyEventType.KeyDown && mod && e.key == Key.F) {
+                        state.requestSearchFocus()
+                        return@onPreviewKeyEvent true
+                    }
                     if (e.type == KeyEventType.KeyDown && mod && e.key == Key.N) {
                         state.newItemInFirstSelected()
                         true
@@ -82,6 +87,7 @@ private fun MainPane(state: AppState, modifier: Modifier) {
     key(token) {
         when (val sc = screen) {
             Screen.ProjectItems -> ItemList(state, modifier)
+            Screen.Search -> SearchResults(state, modifier)
             is Screen.ItemEdit -> EditItemScreen(state, sc.itemId, modifier)
             Screen.Settings -> SettingsScreen(state, modifier)
         }

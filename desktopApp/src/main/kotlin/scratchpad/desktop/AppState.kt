@@ -41,6 +41,11 @@ import scratchpad.desktop.ui.edit.EditField
 import scratchpad.shared.nav.FocusedField
 import scratchpad.shared.nav.NavEntry
 import scratchpad.shared.nav.NavFilter
+import scratchpad.shared.nav.NavSearch
+import scratchpad.shared.search.SearchQuery
+import scratchpad.shared.search.SearchRepository
+import scratchpad.shared.search.SearchResultGroup
+import scratchpad.shared.search.SearchScope
 import scratchpad.shared.nav.NavStateRepository
 import scratchpad.shared.nav.NavigationHistory
 import scratchpad.shared.nav.Screen as NavScreen
@@ -52,6 +57,8 @@ sealed interface Screen {
     /** Edit view of one item. */
     data class ItemEdit(val itemId: Long) : Screen
 
+    /** Search results; the query lives in [AppState.activeSearch]. */
+    data object Search : Screen
     /** Settings view. */
     data object Settings : Screen
 }
@@ -68,6 +75,8 @@ class AppState(
     private val attachments: AttachmentStore? = null,
     private val fileOpener: FileOpener = NoOpFileOpener,
     private val navRepo: NavStateRepository? = null,
+    private val searchRepo: SearchRepository? = null,
+    private val searchDebounceMillis: Long = 250,
     private val settingsRepo: SettingsRepository? = null,
     /** Shown in the settings view; null when unknown. */
     val dataDir: File? = null,
@@ -112,6 +121,20 @@ class AppState(
     private val _restoreToken = MutableStateFlow(0)
     val restoreToken: StateFlow<Int> = _restoreToken.asStateFlow()
 
+    /** Text in the search box (updates on every keystroke). */
+    private val _searchInput = MutableStateFlow("")
+    val searchInput: StateFlow<String> = _searchInput.asStateFlow()
+
+    /** The search shown (or last shown) in the results view: text, scope and the attachments toggle. */
+    private val _activeSearch = MutableStateFlow(NavSearch())
+    val activeSearch: StateFlow<NavSearch> = _activeSearch.asStateFlow()
+
+    /** Bumped by Cmd/Ctrl-F; the search box focuses itself on change. */
+    private val _searchFocusRequest = MutableStateFlow(0)
+    val searchFocusRequest: StateFlow<Int> = _searchFocusRequest.asStateFlow()
+
+    private var searchJob: kotlinx.coroutines.Job? = null
+
     /** Set by the list view: returns (firstVisibleItemIndex, firstVisibleItemScrollOffset). */
     @Volatile var listScrollSource: (() -> Pair<Int, Int>)? = null
 
@@ -146,8 +169,10 @@ class AppState(
         screen = when (screen) {
             Screen.ProjectItems -> NavScreen.LIST
             is Screen.ItemEdit -> NavScreen.EDIT
+            Screen.Search -> NavScreen.SEARCH
             Screen.Settings -> NavScreen.SETTINGS
         },
+        search = if (screen == Screen.Search) _activeSearch.value else null,
         projectIds = _selection.value.ids.sorted(),
         itemId = (screen as? Screen.ItemEdit)?.itemId,
         filter = NavFilter(_filter.value.statusIds, _filter.value.priorities),
@@ -164,7 +189,7 @@ class AppState(
         val edit = editSource
         history.updateCurrent { e ->
             when (e.screen) {
-                NavScreen.LIST -> if (scroll != null) e.copy(scrollIndex = scroll.first, scrollOffset = scroll.second) else e
+                NavScreen.LIST, NavScreen.SEARCH -> if (scroll != null) e.copy(scrollIndex = scroll.first, scrollOffset = scroll.second) else e
                 NavScreen.EDIT -> {
                     val sel = edit?.takeIf { it.itemId == e.itemId }?.focusedSelection
                     val field = edit?.takeIf { it.itemId == e.itemId }?.focusedField
@@ -217,9 +242,20 @@ class AppState(
         _filter.value = ItemFilter(e.filter.statusIds, e.filter.priorities)
         _screen.value = when (e.screen) {
             NavScreen.EDIT -> e.itemId?.let { Screen.ItemEdit(it) } ?: Screen.ProjectItems
-            // Hook: the search UI task renders NavScreen.SEARCH (entry.search); until then it shows the list.
-            NavScreen.SETTINGS -> Screen.Settings
-            NavScreen.LIST, NavScreen.SEARCH -> Screen.ProjectItems
+            NavScreen.SEARCH -> {
+                val s = e.search ?: NavSearch()
+                _activeSearch.value = s
+                _searchInput.value = s.text
+                Screen.Search
+            }
+            NavScreen.SETTINGS -> {
+                clearSearchState()
+                Screen.Settings
+            }
+            NavScreen.LIST -> {
+                clearSearchState()
+                Screen.ProjectItems
+            }
         }
     }
 
@@ -281,6 +317,82 @@ class AppState(
             .flatMapLatest { (ids, f) ->
                 if (ids.isEmpty()) kotlinx.coroutines.flow.flowOf(emptyList()) else itemRepo.observeItems(ids, f)
             }
+
+    private fun clearSearchState() {
+        searchJob?.cancel()
+        _searchInput.value = ""
+        _activeSearch.value = NavSearch()
+    }
+
+    fun requestSearchFocus() = _searchFocusRequest.update { it + 1 }
+
+    /** Called on every keystroke in the search box; searches after the debounce. */
+    fun setSearchText(text: String) {
+        _searchInput.value = text
+        searchJob?.cancel()
+        searchJob = scope.launch {
+            kotlinx.coroutines.delay(searchDebounceMillis)
+            runSearch()
+        }
+    }
+
+    fun setSearchScope(scope: SearchScope) {
+        _activeSearch.update { it.copy(scope = scope.name) }
+        if (_searchInput.value.isNotBlank()) runSearch()
+    }
+
+    fun toggleHasAttachments() {
+        _activeSearch.update { it.copy(hasAttachments = !it.hasAttachments) }
+        if (_searchInput.value.isNotBlank()) runSearch()
+    }
+
+    /** Applies the typed text now: shows the results, replacing the current entry while already searching. */
+    fun runSearch() {
+        searchJob?.cancel()
+        val text = _searchInput.value
+        if (text.isBlank()) {
+            clearSearch()
+            return
+        }
+        _activeSearch.update { it.copy(text = text) }
+        if (_screen.value == Screen.Search && history.current?.screen == NavScreen.SEARCH) {
+            val entry = entryFor(Screen.Search)
+            history.updateCurrent { entry }
+            persistNav()
+        } else {
+            push(Screen.Search)
+        }
+    }
+
+    /** Clears the box and, when results are shown, returns to the entry that preceded the search. */
+    fun clearSearch() {
+        searchJob?.cancel()
+        val wasSearching = _screen.value == Screen.Search
+        _searchInput.value = ""
+        _activeSearch.update { it.copy(text = "") }
+        if (!wasSearching) return
+        captureCurrent()
+        val e = history.back { it.screen != NavScreen.SEARCH && isValid(it) }
+        if (e == null) {
+            clearSearchState()
+            push(Screen.ProjectItems)
+        } else {
+            moveTo(e)
+        }
+    }
+
+    /** Results of the active search, grouped by project; empty without a search repository. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeSearch(): Flow<List<SearchResultGroup>> =
+        combine(_activeSearch, _filter) { s, f -> s to f }.flatMapLatest { (s, f) ->
+            val repo = searchRepo
+            if (repo == null || s.text.isBlank()) {
+                flowOf(emptyList())
+            } else {
+                val scope = SearchScope.entries.firstOrNull { it.name == s.scope } ?: SearchScope.EVERYTHING
+                repo.search(SearchQuery(s.text, scope, s.hasAttachments, f))
+            }
+        }
 
     fun openItem(id: Long) = push(Screen.ItemEdit(id))
 

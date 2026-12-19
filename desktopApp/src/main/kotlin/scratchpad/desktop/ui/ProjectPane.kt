@@ -38,6 +38,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import scratchpad.desktop.AppState
+import scratchpad.desktop.ui.search.SearchBox
 
 private val isMac = System.getProperty("os.name").lowercase().contains("mac")
 
@@ -47,8 +48,7 @@ fun ProjectPane(state: AppState, modifier: Modifier = Modifier) {
     val selection by state.selection.collectAsState()
     var creating by remember { mutableStateOf(false) }
     Column(modifier) {
-        // Fixed slot reserved for the search box.
-        Box(Modifier.fillMaxWidth().height(48.dp).testTag("search-slot"))
+        SearchBox(state, Modifier.fillMaxWidth())
         LazyColumn(Modifier.fillMaxWidth()) {
             item(key = "new-project") {
                 if (creating) {
