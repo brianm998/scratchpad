@@ -21,7 +21,7 @@ class EmacsEditingTest {
     }
     @Test fun metaBackspace() {
         val (out, r) = run("abc de|f", KeyInput(Keys.BACKSPACE, null, alt = true))
-        assertEquals("abc |", out)
+        assertEquals("abc |f", out)
         assertEquals("de", clip(r))
     }
     @Test fun ctrlKToEol() {
