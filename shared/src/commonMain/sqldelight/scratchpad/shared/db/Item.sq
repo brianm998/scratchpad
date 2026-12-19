@@ -1,0 +1,26 @@
+insertItem:
+INSERT INTO item (project_id, status_id, priority, title, body, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+selectItemById:
+SELECT id, project_id, status_id, priority, title, body, created_at, updated_at
+FROM item WHERE id = ?;
+
+updateItem:
+UPDATE item SET title = ?, body = ?, project_id = ?, status_id = ?, priority = ?, updated_at = ?
+WHERE id = ?;
+
+updateItemStatus:
+UPDATE item SET status_id = ?, updated_at = ? WHERE id = ?;
+
+deleteItem:
+DELETE FROM item WHERE id = ?;
+
+selectItemRows:
+SELECT i.id, i.project_id, p.name AS project_name, i.status_id, i.priority, i.title, i.body,
+       i.created_at, i.updated_at,
+       (SELECT COUNT(*) FROM attachment a WHERE a.item_id = i.id) AS attachment_count
+FROM item i JOIN project p ON p.id = i.project_id;
+
+lastInsertRowId:
+SELECT last_insert_rowid();
