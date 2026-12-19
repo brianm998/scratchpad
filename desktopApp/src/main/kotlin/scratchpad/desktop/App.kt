@@ -43,19 +43,20 @@ import scratchpad.desktop.ui.settings.SettingsScreen
 
 
 @Composable
-fun App(state: AppState) {
+fun App(state: AppState, mac: Boolean = isMac) {
+    androidx.compose.runtime.CompositionLocalProvider(scratchpad.desktop.platform.LocalMac provides mac) {
     MaterialTheme {
         Surface(Modifier.fillMaxSize()) {
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { focus.requestFocus() }
             Column(
                 Modifier.fillMaxSize().focusRequester(focus).focusable().onPreviewKeyEvent { e ->
-                    when (navShortcut(e)) {
+                    when (navShortcut(e, mac)) {
                         NavShortcut.BACK -> { state.goBack(); return@onPreviewKeyEvent true }
                         NavShortcut.FORWARD -> { state.goForward(); return@onPreviewKeyEvent true }
                         null -> {}
                     }
-                    val mod = if (isMac) e.isMetaPressed else e.isCtrlPressed
+                    val mod = if (mac) e.isMetaPressed else e.isCtrlPressed
                     if (e.type == KeyEventType.KeyDown && mod && e.key == Key.F) {
                         state.requestSearchFocus()
                         return@onPreviewKeyEvent true
@@ -80,6 +81,7 @@ fun App(state: AppState) {
                 }
             }
         }
+    }
     }
 }
 
