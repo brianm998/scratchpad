@@ -1,0 +1,6 @@
+-- A project with has_trailing_comment = 0 uses the default trailing comment
+-- from Settings; 1 means its own trailing_comment (possibly empty) applies.
+ALTER TABLE project ADD COLUMN has_trailing_comment INTEGER NOT NULL DEFAULT 0;
+
+UPDATE project SET has_trailing_comment = 1
+WHERE trailing_comment <> '' AND trailing_comment <> 'come up with a plan for me to review that implements this, and I will approve/dismiss/modify each item and then you will file mason tickets for the approved items.';

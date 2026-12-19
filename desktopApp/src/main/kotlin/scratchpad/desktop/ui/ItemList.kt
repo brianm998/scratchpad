@@ -59,7 +59,7 @@ fun ItemList(state: AppState, modifier: Modifier = Modifier) {
     }
     var editingComment by remember { mutableStateOf<Project?>(null) }
     editingComment?.let { p ->
-        TrailingCommentDialog(p, { editingComment = null }) { state.setProjectTrailingComment(p.id, it) }
+        TrailingCommentDialog(p, state.defaultTrailingComment.value, { editingComment = null }) { state.setProjectTrailingComment(p.id, it) }
     }
     LazyColumn(modifier, state = listState) {
         groups.forEach { group ->
@@ -113,8 +113,8 @@ private fun EmptyState(text: String, tag: String, modifier: Modifier) {
 
 /** Edits the text appended to the Copy text of a project's items; empty means none. */
 @Composable
-private fun TrailingCommentDialog(project: Project, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var text by remember(project.id) { mutableStateOf(project.trailingComment) }
+private fun TrailingCommentDialog(project: Project, default: String, onDismiss: () -> Unit, onSave: (String?) -> Unit) {
+    var text by remember(project.id) { mutableStateOf(project.trailingComment ?: default) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Trailing comment for ${project.name}") },
@@ -132,6 +132,14 @@ private fun TrailingCommentDialog(project: Project, onDismiss: () -> Unit, onSav
                 modifier = Modifier.testTag("trailing-comment-save"),
             ) { Text("Save") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = {
+            Row {
+                TextButton(
+                    onClick = { onSave(null); onDismiss() },
+                    modifier = Modifier.testTag("trailing-comment-use-default"),
+                ) { Text("Use default") }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
     )
 }
