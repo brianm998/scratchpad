@@ -152,9 +152,9 @@ class ModalFieldTest {
         onNodeWithTag("edit-body").assertIsFocused()
         repeat(5) { ctrl(Key.F) }
         waitForIdle()
-        val sel = f.state.editSource!!.body.selection
-        assertEquals(0, minOf(sel.start, sel.end))
-        assertEquals(5, maxOf(sel.start, sel.end))
+        // The caret stays visible: the real selection is collapsed at point.
+        assertEquals(5, f.state.editSource!!.body.selection.start)
+        assertEquals(5, f.state.editSource!!.body.selection.end)
         ctrl(Key.W)
         waitForIdle()
         assertEquals(" world", f.state.editSource!!.body.text)

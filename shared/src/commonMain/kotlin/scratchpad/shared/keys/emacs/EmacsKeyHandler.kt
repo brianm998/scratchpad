@@ -30,7 +30,9 @@ data class EmacsState(
     val yankStart: Int? = null,
     val yankEnd: Int = 0,
     val yankIndex: Int = 0,
-) : ModeState
+) : ModeState {
+    override fun markAnchor(): Int? = mark
+}
 
 private const val KILL_RING_SIZE = 10
 
@@ -74,7 +76,7 @@ object EmacsKeyHandler : KeyHandler {
             else (listOf(piece) + st.killRing).take(KILL_RING_SIZE)
 
         fun move(to: Int, goal: Int? = null) =
-            KeyResult(EditorText(s, mark ?: to, to), keep.copy(goalColumn = goal), true)
+            KeyResult(EditorText(s, to), keep.copy(goalColumn = goal), true)
 
         fun edit(newText: String, cursor: Int) =
             KeyResult(EditorText(newText, cursor), base.copy(undo = st.undo.push(text)), true)
@@ -131,7 +133,7 @@ object EmacsKeyHandler : KeyHandler {
         }
 
         fun select(anchor: Int, to: Int) =
-            KeyResult(EditorText(s, anchor, to), keep.copy(mark = anchor), true)
+            KeyResult(EditorText(s, to), keep.copy(mark = anchor), true)
 
         fun paragraphStart(): Int {
             var i = pos
@@ -199,7 +201,7 @@ object EmacsKeyHandler : KeyHandler {
                     input.key == "g" && input.ctrl -> KeyResult(text, keep, true)
                     input.ctrl && !input.alt && k == "x" ->
                         if (mark == null) KeyResult(text, keep, true)
-                        else KeyResult(EditorText(s, pos, mark), keep.copy(mark = pos), true)
+                        else KeyResult(EditorText(s, mark), keep.copy(mark = pos), true)
                     !input.ctrl && !input.alt && k == "h" -> select(0, s.length)
                     k == "u" -> {
                         val (prev, rest) = st.undo.pop() ?: return KeyResult(text, keep, true)

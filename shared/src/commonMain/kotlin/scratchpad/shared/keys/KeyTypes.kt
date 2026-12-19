@@ -44,6 +44,9 @@ enum class FieldKind { TITLE, BODY }
 
 /** State a handler keeps between keystrokes. Each handler defines its own subtypes. */
 interface ModeState {
+    /** Offset of an active emacs mark: the region between it and the cursor is shown highlighted. */
+    fun markAnchor(): Int? = null
+
     /** Stateless: used by the native handler and as the initial state. */
     object None : ModeState
 }
