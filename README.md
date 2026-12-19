@@ -18,7 +18,11 @@ See [STARTUP.md](STARTUP.md) for the full specification and milestones.
 ```sh
 ./gradlew test                 # unit tests + offscreen UI tests
 ./gradlew :desktopApp:run      # start the app
+./gradlew :desktopApp:packageDistributionForCurrentOS   # dmg / msi / deb
 ```
+
+Packages land in `desktopApp/build/compose/binaries/main/` (`dmg`, `msi` or
+`deb` for the OS you build on). They are unsigned.
 
 Set `SCRATCHPAD_HOME=/some/dir` to use a separate data folder (database and
 attachments) instead of the platform default.
