@@ -66,4 +66,24 @@ class SettingsRepositoryTest {
         repo.delete(unused.id)
         assertNull(repo.get(unused.id))
     }
+
+    @Test fun defaultTrailingCommentDefaultsToMasonPromptAndPersists() = withDb { db ->
+        val settings = SettingsRepository(db)
+        assertEquals(SettingsRepository.DEFAULT_TRAILING_COMMENT, settings.defaultTrailingComment())
+        settings.setDefaultTrailingComment("custom")
+        assertEquals("custom", SettingsRepository(db).defaultTrailingComment())
+        settings.setDefaultTrailingComment("")
+        assertEquals("", SettingsRepository(db).defaultTrailingComment())
+    }
+
+    @Test fun projectTrailingCommentIsStoredPerProject() = withDb { db ->
+        val projects = ProjectRepository(db)
+        val a = projects.create("a", "plan it")
+        val b = projects.create("b")
+        assertEquals("plan it", projects.get(a.id)!!.trailingComment)
+        assertEquals("", projects.get(b.id)!!.trailingComment)
+        projects.setTrailingComment(b.id, "other")
+        assertEquals("other", projects.list().first { it.project.id == b.id }.project.trailingComment)
+        assertEquals("plan it", projects.get(a.id)!!.trailingComment)
+    }
 }

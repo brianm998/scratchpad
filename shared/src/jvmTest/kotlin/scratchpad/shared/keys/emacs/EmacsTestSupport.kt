@@ -51,5 +51,9 @@ internal class Session(start: String, val clip: FakeClip = FakeClip()) {
 
     /** Text with '|' at the cursor, and '[' ']' omitted; selection reported separately. */
     val shown: String get() = text.text.let { it.substring(0, text.cursor) + "|" + it.substring(text.cursor) }
-    val selected: String get() = text.text.substring(minOf(text.selectionStart, text.selectionEnd), maxOf(text.selectionStart, text.selectionEnd))
+    /** The marked region (mark to point); the real selection stays collapsed so the caret is drawn. */
+    val selected: String get() {
+        val m = state.markAnchor() ?: return ""
+        return text.text.substring(minOf(m, text.cursor), maxOf(m, text.cursor))
+    }
 }

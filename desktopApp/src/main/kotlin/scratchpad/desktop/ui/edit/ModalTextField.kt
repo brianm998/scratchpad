@@ -13,9 +13,18 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.TextFieldValue
 import scratchpad.desktop.platform.isAppShortcut
+import scratchpad.desktop.platform.isStrayControlChar
 import scratchpad.desktop.platform.toKeyInput
 import scratchpad.shared.keys.ClipboardPort
 import scratchpad.shared.keys.EditorText
@@ -48,6 +57,7 @@ fun ModalTextField(
     indicator: @Composable (ModeState) -> Unit = { ModeIndicator(it, field) },
 ) {
     var modeState by remember(handler) { mutableStateOf(handler.initialState(field, isNewItem)) }
+    val highlight = LocalTextSelectionColors.current.backgroundColor
     val mac = scratchpad.desktop.platform.LocalMac.current
     var focused by remember { mutableStateOf(false) }
     Column(containerModifier) {
@@ -64,9 +74,11 @@ fun ModalTextField(
                 onValueChange(nv)
             },
             singleLine = singleLine,
+            visualTransformation = regionHighlight(modeState.markAnchor(), value.selection.end, highlight),
             placeholder = placeholder,
             modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.then(if (fillHeight) Modifier.weight(1f) else Modifier)
                 .onPreviewKeyEvent { e ->
+                if (!isAppShortcut(e, mac) && isStrayControlChar(e.type, e.isCtrlPressed)) return@onPreviewKeyEvent true
                 if (e.type != KeyEventType.KeyDown || isAppShortcut(e, mac)) return@onPreviewKeyEvent false
                 val r = handler.handle(
                     modeState, e.toKeyInput(),
@@ -89,3 +101,15 @@ fun ModalTextField(
         if (focused) indicator(modeState)
     }
 }
+
+/** Highlights the emacs region between [mark] and [cursor] while the real selection stays collapsed. */
+private fun regionHighlight(mark: Int?, cursor: Int, color: Color): VisualTransformation =
+    if (mark == null || mark == cursor) VisualTransformation.None
+    else VisualTransformation { text ->
+        val a = minOf(mark, cursor).coerceIn(0, text.length)
+        val b = maxOf(mark, cursor).coerceIn(0, text.length)
+        TransformedText(
+            AnnotatedString.Builder(text).apply { addStyle(SpanStyle(background = color), a, b) }.toAnnotatedString(),
+            OffsetMapping.Identity,
+        )
+    }

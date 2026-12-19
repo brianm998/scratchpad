@@ -107,6 +107,23 @@ class AppState(
     }
 
 
+    private val _defaultTrailingComment =
+        MutableStateFlow(settingsRepo?.defaultTrailingComment() ?: SettingsRepository.DEFAULT_TRAILING_COMMENT)
+
+    /** Trailing comment given to each newly created project. */
+    val defaultTrailingComment: StateFlow<String> = _defaultTrailingComment.asStateFlow()
+
+    fun setDefaultTrailingComment(text: String) {
+        settingsRepo?.setDefaultTrailingComment(text)
+        _defaultTrailingComment.value = text
+    }
+
+    /** Sets the text appended to the Copy text of the project's items. */
+    fun setProjectTrailingComment(projectId: Long, text: String) {
+        projectRepo.setTrailingComment(projectId, text)
+        _projects.value = projectRepo.list()
+    }
+
     private val _projects = MutableStateFlow(projectRepo.list())
     val projects: StateFlow<List<ProjectSummary>> = _projects.asStateFlow()
 
@@ -310,7 +327,7 @@ class AppState(
 
     /** Creates and selects a project; returns false (with [newProjectError] set) on failure. */
     fun createProject(name: String): Boolean = try {
-        val p = projectRepo.create(name)
+        val p = projectRepo.create(name, _defaultTrailingComment.value)
         _projects.value = projectRepo.list()
         _selection.value = ProjectSelection().single(p.id)
         pushCurrentScreen()
@@ -487,7 +504,8 @@ class AppState(
 
     fun copyItem(id: Long) {
         val item = itemRepo.get(id) ?: return
-        val payload = CopyFormatter.payload(item.title, item.body, attachmentsOf(id))
+        val comment = projectRepo.get(item.projectId)?.trailingComment.orEmpty()
+        val payload = CopyFormatter.payload(item.title, item.body, attachmentsOf(id), comment)
         val image = payload.image
         val png = image?.let { encodePng(attachmentFile(it)) }
         if (png == null) clipboard.setText(payload.text) else clipboard.setItem(payload.text, png)
@@ -499,6 +517,7 @@ class AppState(
         if (img == null) null else java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(img, "png", it) }.toByteArray()
     } catch (_: Exception) {
         null
+
     }
 
     /** Opens the default mail client with the item's title as subject and its copy text as body. */

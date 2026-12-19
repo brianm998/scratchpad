@@ -22,7 +22,23 @@ data class EmacsState(
     val mark: Int? = null,
     val undo: UndoStack = UndoStack(),
     val typing: Boolean = false,
-) : ModeState
+    /** Pending prefix key: 'x' after C-x, 'z' after M-z (waiting for the char to zap to). */
+    val prefix: Char? = null,
+    /** Recent kills, newest first; M-y cycles through them after a yank. */
+    val killRing: List<String> = emptyList(),
+    /** Span (start, end) of the last yank and the ring index it used, while M-y is valid. */
+    val yankStart: Int? = null,
+    val yankEnd: Int = 0,
+    val yankIndex: Int = 0,
+) : ModeState {
+    override fun markAnchor(): Int? = mark
+}
+
+private const val KILL_RING_SIZE = 10
+
+private val MODIFIER_KEYS = setOf(
+    "ctrlleft", "ctrlright", "shiftleft", "shiftright", "altleft", "altright", "metaleft", "metaright",
+)
 
 /** Emacs keymap. Meta is [KeyInput.alt] (Option on macOS). */
 object EmacsKeyHandler : KeyHandler {
@@ -32,8 +48,11 @@ object EmacsKeyHandler : KeyHandler {
         val st = state as? EmacsState ?: EmacsState()
         if (old.text == new.text) return st.copy(typing = false)
         val insert = new.text.length > old.text.length && !new.hasSelection
-        return if (insert && st.typing) st.copy(mark = null)
-        else st.copy(undo = st.undo.push(old), mark = null, typing = insert, killText = null, goalColumn = null)
+        return if (insert && st.typing) st.copy(mark = null, prefix = null, yankStart = null)
+        else st.copy(
+            undo = st.undo.push(old), mark = null, typing = insert, killText = null, goalColumn = null,
+            prefix = null, yankStart = null,
+        )
     }
 
     override fun handle(
@@ -48,13 +67,19 @@ object EmacsKeyHandler : KeyHandler {
         val pos = text.cursor
 
         val mark = st.mark
-        val keep = EmacsState(mark = mark, undo = st.undo)
+        // Everything transient is cleared; the undo stack and kill ring survive.
+        val base = st.copy(killText = null, goalColumn = null, mark = null, typing = false, prefix = null, yankStart = null)
+        val keep = base.copy(mark = mark)
+
+        fun ring(piece: String, append: Boolean): List<String> =
+            if (append && st.killRing.isNotEmpty()) listOf(piece) + st.killRing.drop(1)
+            else (listOf(piece) + st.killRing).take(KILL_RING_SIZE)
 
         fun move(to: Int, goal: Int? = null) =
-            KeyResult(EditorText(s, mark ?: to, to), keep.copy(goalColumn = goal), true)
+            KeyResult(EditorText(s, to), keep.copy(goalColumn = goal), true)
 
         fun edit(newText: String, cursor: Int) =
-            KeyResult(EditorText(newText, cursor), EmacsState(undo = st.undo.push(text)), true)
+            KeyResult(EditorText(newText, cursor), base.copy(undo = st.undo.push(text)), true)
 
         fun region(): Pair<Int, Int>? = when {
             mark != null -> minOf(mark, pos) to maxOf(mark, pos)
@@ -68,7 +93,7 @@ object EmacsKeyHandler : KeyHandler {
             val acc = st.killText?.let { if (backward) piece + it else it + piece } ?: piece
             return KeyResult(
                 EditorText(s.removeRange(from, to), from),
-                EmacsState(acc, undo = st.undo.push(text)),
+                base.copy(killText = acc, undo = st.undo.push(text), killRing = ring(acc, st.killText != null)),
                 true,
                 listOf(KeyEffect.WriteClipboard(acc)),
             )
@@ -77,7 +102,7 @@ object EmacsKeyHandler : KeyHandler {
         fun copyRegion(): KeyResult {
             val r = region() ?: return KeyResult(text, keep.copy(mark = null), true)
             return KeyResult(
-                EditorText(s, pos), EmacsState(undo = st.undo), true,
+                EditorText(s, pos), base.copy(killRing = ring(s.substring(r.first, r.second), false)), true,
                 listOf(KeyEffect.WriteClipboard(s.substring(r.first, r.second))),
             )
         }
@@ -86,7 +111,7 @@ object EmacsKeyHandler : KeyHandler {
             val r = region() ?: return KeyResult(text, keep.copy(mark = null), true)
             return KeyResult(
                 EditorText(s.removeRange(r.first, r.second), r.first),
-                EmacsState(undo = st.undo.push(text)), true,
+                base.copy(undo = st.undo.push(text), killRing = ring(s.substring(r.first, r.second), false)), true,
                 listOf(KeyEffect.WriteClipboard(s.substring(r.first, r.second))),
             )
         }
@@ -107,6 +132,92 @@ object EmacsKeyHandler : KeyHandler {
             return sb.toString()
         }
 
+        fun select(anchor: Int, to: Int) =
+            KeyResult(EditorText(s, to), keep.copy(mark = anchor), true)
+
+        fun paragraphStart(): Int {
+            var i = pos
+            while (i > 0 && s[i - 1] == '\n') i--
+            val j = s.lastIndexOf("\n\n", (i - 1).coerceAtLeast(0))
+            return if (i == 0 || j < 0) 0 else j + 2
+        }
+
+        fun paragraphEnd(): Int {
+            var i = pos
+            while (i < s.length && s[i] == '\n') i++
+            val j = s.indexOf("\n\n", i)
+            return if (j < 0) s.length else j
+        }
+
+        fun transposeWords(): KeyResult {
+            val e2 = TextOps.emacsWordForward(s, pos)
+            val s2 = TextOps.emacsWordBackward(s, e2)
+            val s1 = TextOps.emacsWordBackward(s, s2)
+            val e1 = TextOps.emacsWordForward(s, s1)
+            if (e2 <= s2 || s2 <= s1 || e1 > s2 || !s[s1].isLetterOrDigit()) return KeyResult(text, keep, true)
+            val swapped = s.substring(0, s1) + s.substring(s2, e2) + s.substring(e1, s2) + s.substring(s1, e1) + s.substring(e2)
+            return edit(swapped, e2)
+        }
+
+        fun yank(): KeyResult {
+            val clip = clipboard.read()
+            if (clip.isNullOrEmpty()) return KeyResult(text, keep, true)
+            val r = region()
+            val a = r?.first ?: pos
+            val b = r?.second ?: pos
+            val ringNow = if (st.killRing.firstOrNull() == clip) st.killRing else (listOf(clip) + st.killRing).take(KILL_RING_SIZE)
+            return KeyResult(
+                EditorText(s.substring(0, a) + clip + s.substring(b), a + clip.length),
+                base.copy(
+                    undo = st.undo.push(text), killRing = ringNow,
+                    yankStart = a, yankEnd = a + clip.length, yankIndex = 0,
+                ),
+                true,
+            )
+        }
+
+        fun yankPop(): KeyResult {
+            val start = st.yankStart
+            if (start == null || st.killRing.size < 2) return KeyResult(text, keep, true)
+            val idx = (st.yankIndex + 1) % st.killRing.size
+            val piece = st.killRing[idx]
+            return KeyResult(
+                EditorText(s.substring(0, start) + piece + s.substring(st.yankEnd), start + piece.length),
+                base.copy(
+                    undo = st.undo, killRing = st.killRing,
+                    yankStart = start, yankEnd = start + piece.length, yankIndex = idx,
+                ),
+                true,
+            )
+        }
+
+        if (input.key in MODIFIER_KEYS) return KeyResult(text, state, false)
+
+        // Second key of a C-x or M-z sequence.
+        when (st.prefix) {
+            'x' -> {
+                val k = input.key
+                return when {
+                    input.key == "g" && input.ctrl -> KeyResult(text, keep, true)
+                    input.ctrl && !input.alt && k == "x" ->
+                        if (mark == null) KeyResult(text, keep, true)
+                        else KeyResult(EditorText(s, mark), keep.copy(mark = pos), true)
+                    !input.ctrl && !input.alt && k == "h" -> select(0, s.length)
+                    k == "u" -> {
+                        val (prev, rest) = st.undo.pop() ?: return KeyResult(text, keep, true)
+                        KeyResult(prev, base.copy(undo = rest), true)
+                    }
+                    else -> KeyResult(text, keep, true)
+                }
+            }
+            'z' -> {
+                val ch = input.char
+                if (ch == null || input.ctrl || input.alt) return KeyResult(text, keep, true)
+                val at = s.indexOf(ch, pos)
+                return if (at < 0) KeyResult(text, keep, true) else kill(pos, at + 1, false)
+            }
+        }
+
         val plainChar = input.char != null && !input.ctrl && !input.alt
         val passthrough = KeyResult(text, keep.copy(typing = plainChar && st.typing), false)
         if (input.cmd) return KeyResult(text, keep, false)
@@ -124,6 +235,11 @@ object EmacsKeyHandler : KeyHandler {
                 ch == '<' || (input.key == "," && input.shift) -> move(0)
                 ch == '>' || (input.key == "." && input.shift) -> move(s.length)
                 input.key == "w" -> copyRegion()
+                input.key == "y" -> yankPop()
+                input.key == "t" -> transposeWords()
+                input.key == "h" -> select(paragraphStart(), paragraphEnd())
+                ch == '@' || (input.key == "2" && input.shift) -> select(pos, TextOps.emacsWordForward(s, pos))
+                input.key == "z" -> KeyResult(text, keep.copy(prefix = 'z'), true)
                 else -> KeyResult(text, keep, false)
             }
         }
@@ -132,23 +248,22 @@ object EmacsKeyHandler : KeyHandler {
             val isUndo = input.key == "/" || input.key == "_" || (input.key == "-" && input.shift)
             if (isUndo) {
                 val (prev, rest) = st.undo.pop() ?: return KeyResult(text, keep, true)
-                return KeyResult(prev, EmacsState(undo = rest), true)
+                return KeyResult(prev, base.copy(undo = rest), true)
             }
             return when (input.key) {
                 Keys.SPACE, "@", "2" -> if (input.key == "2" && !input.shift) KeyResult(text, keep, true)
                     else KeyResult(EditorText(s, pos), keep.copy(mark = pos), true)
-                "g" -> KeyResult(EditorText(s, pos), EmacsState(undo = st.undo), true)
-                "w" -> killRegion()
-                "y" -> {
-                    val clip = clipboard.read()
-                    if (clip.isNullOrEmpty()) KeyResult(text, keep, true)
+                "g" -> KeyResult(EditorText(s, pos), base, true)
+                "x" -> KeyResult(text, keep.copy(prefix = 'x'), true)
+                "o", "j" -> {
+                    if (field == FieldKind.TITLE) KeyResult(text, keep, true)
                     else {
-                        val r = region()
-                        val a = r?.first ?: pos
-                        val b = r?.second ?: pos
-                        edit(s.substring(0, a) + clip + s.substring(b), a + clip.length)
+                        val nl = s.substring(0, pos) + "\n" + s.substring(pos)
+                        edit(nl, if (input.key == "j") pos + 1 else pos)
                     }
                 }
+                "w" -> killRegion()
+                "y" -> yank()
                 "f" -> move((pos + 1).coerceAtMost(s.length))
                 "b" -> move((pos - 1).coerceAtLeast(0))
                 "a" -> move(TextOps.lineStart(s, pos))

@@ -182,11 +182,15 @@ modes; in emacs/vi mode, Ctrl-keys inside a text field go to the mode.
   `C-f C-b C-n C-p` char/line moves; `M-f M-b` word moves; `C-a C-e` line
   start/end; `M-< M->` start/end of field; `C-d` delete char, `M-d` kill
   word, `M-Backspace` kill word back, `C-k` kill to end of line (consecutive
-  kills append); `C-space` set mark (selection follows the cursor), `C-g`
+  kills append); `C-space` set mark (the region from mark to cursor is highlighted and the caret stays visible), `C-g`
   cancel mark; `C-w` kill region, `M-w` copy region, `C-y` yank; `C-/` and
   `C-_` undo; `C-t` transpose chars; `M-u M-l M-c` upcase/downcase/capitalize
-  word. Kill and yank use the system clipboard so text moves between
-  ScratchPad and other apps.
+  word. `M-y` after a yank cycles through earlier kills (last 10). `C-x C-x`
+  swaps point and mark, `C-x h` selects all, `C-x u` undoes, `C-o` opens a
+  line, `C-j` inserts a newline, `M-t` transposes words, `M-@` marks the next
+  word, `M-h` marks the paragraph, `M-z` + char kills through that char.
+  Kill and yank use the system clipboard so text moves between ScratchPad and
+  other apps.
 - *Vi*: Normal, Insert and Visual (char and line) modes, with a small mode
   indicator (`-- NORMAL --` / `-- INSERT --` / `-- VISUAL --`) under the
   field. Existing items open in Normal mode, new items in Insert mode.
