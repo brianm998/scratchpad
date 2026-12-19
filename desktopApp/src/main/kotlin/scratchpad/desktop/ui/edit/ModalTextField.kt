@@ -2,7 +2,16 @@ package scratchpad.desktop.ui.edit
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.TextField
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.foundation.layout.defaultMinSize
+import scratchpad.shared.keys.VisualLines
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +24,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -40,6 +51,7 @@ import scratchpad.shared.keys.ModeState
  * [handler] changes (editing mode switched in settings). [modifier] applies to the field, [containerModifier] to the field plus indicator. [indicator] is shown under
  * the field with the current mode state (vi uses it for `-- NORMAL --`).
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ModalTextField(
     value: TextFieldValue,
@@ -57,11 +69,17 @@ fun ModalTextField(
     indicator: @Composable (ModeState) -> Unit = { ModeIndicator(it, field) },
 ) {
     var modeState by remember(handler) { mutableStateOf(handler.initialState(field, isNewItem)) }
-    val highlight = LocalTextSelectionColors.current.backgroundColor
+    val highlight = REGION_COLOR
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val interaction = remember { MutableInteractionSource() }
     val mac = scratchpad.desktop.platform.LocalMac.current
     var focused by remember { mutableStateOf(false) }
+    CompositionLocalProvider(
+        LocalTextSelectionColors provides TextSelectionColors(MaterialTheme.colorScheme.primary, REGION_COLOR),
+    ) {
     Column(containerModifier) {
-        TextField(
+        val vt = regionHighlight(modeState.markAnchor(), value.selection.end, highlight)
+        BasicTextField(
             value = value,
             onValueChange = { nv ->
                 if (nv.text != value.text) {
@@ -74,15 +92,30 @@ fun ModalTextField(
                 onValueChange(nv)
             },
             singleLine = singleLine,
-            visualTransformation = regionHighlight(modeState.markAnchor(), value.selection.end, highlight),
-            placeholder = placeholder,
-            modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.then(if (fillHeight) Modifier.weight(1f) else Modifier)
+            visualTransformation = vt,
+            onTextLayout = { layout = it },
+            textStyle = LocalTextStyle.current.copy(color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            interactionSource = interaction,
+            decorationBox = { inner ->
+                TextFieldDefaults.DecorationBox(
+                    value = value.text,
+                    innerTextField = inner,
+                    enabled = true,
+                    singleLine = singleLine,
+                    visualTransformation = vt,
+                    interactionSource = interaction,
+                    placeholder = placeholder,
+                )
+            },
+            modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = TextFieldDefaults.MinHeight).onFocusChanged { focused = it.isFocused }.then(if (fillHeight) Modifier.weight(1f) else Modifier)
                 .onPreviewKeyEvent { e ->
                 if (!isAppShortcut(e, mac) && isStrayControlChar(e.type, e.isCtrlPressed)) return@onPreviewKeyEvent true
                 if (e.type != KeyEventType.KeyDown || isAppShortcut(e, mac)) return@onPreviewKeyEvent false
                 val r = handler.handle(
                     modeState, e.toKeyInput(),
-                    EditorText(value.text, value.selection.start, value.selection.end), field, clipboard,
+                    EditorText(value.text, value.selection.start, value.selection.end, layout?.let(::LayoutLines)),
+                    field, clipboard,
                 )
                 modeState = r.modeState
                 if (!r.consumed) return@onPreviewKeyEvent false
@@ -99,6 +132,22 @@ fun ModalTextField(
             },
         )
         if (focused) indicator(modeState)
+    }
+    }
+}
+
+/** macOS-style selection blue, used for the emacs region. */
+private val REGION_COLOR = Color(0xFFB3D4FC)
+
+/** [VisualLines] backed by the field's last text layout. */
+private class LayoutLines(private val layout: TextLayoutResult) : VisualLines {
+    override fun moveVertical(pos: Int, dir: Int, goalX: Int?): Pair<Int, Int> {
+        val p = pos.coerceIn(0, layout.layoutInput.text.length)
+        val x = goalX ?: layout.getHorizontalPosition(p, true).toInt()
+        val target = layout.getLineForOffset(p) + dir
+        if (target < 0 || target >= layout.lineCount) return p to x
+        val y = (layout.getLineTop(target) + layout.getLineBottom(target)) / 2
+        return layout.getOffsetForPosition(Offset(x.toFloat(), y)) to x
     }
 }
 

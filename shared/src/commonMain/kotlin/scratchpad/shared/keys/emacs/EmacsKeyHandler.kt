@@ -270,9 +270,15 @@ object EmacsKeyHandler : KeyHandler {
                 "e" -> move(TextOps.lineEnd(s, pos))
                 "n", "p" -> {
                     if (field == FieldKind.TITLE) return KeyResult(text, keep, true)
-                    val col = st.goalColumn ?: (pos - TextOps.lineStart(s, pos))
-                    val to = if (input.key == "n") TextOps.lineDown(s, pos, col) else TextOps.lineUp(s, pos, col)
-                    move(to, col)
+                    val dir = if (input.key == "n") 1 else -1
+                    val visual = text.visual
+                    if (visual != null) {
+                        val (to, gx) = visual.moveVertical(pos, dir, st.goalColumn)
+                        move(to, gx)
+                    } else {
+                        val col = st.goalColumn ?: (pos - TextOps.lineStart(s, pos))
+                        move(if (dir > 0) TextOps.lineDown(s, pos, col) else TextOps.lineUp(s, pos, col), col)
+                    }
                 }
                 "d" -> {
                     if (text.hasSelection) {
