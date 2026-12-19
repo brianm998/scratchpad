@@ -1,40 +1,41 @@
 CREATE VIRTUAL TABLE item_fts USING fts5(
+    item_id UNINDEXED,
     title,
     body,
     attachment_names,
     tokenize = 'unicode61'
 );
 
-INSERT INTO item_fts (rowid, title, body, attachment_names)
-SELECT i.id, i.title, i.body,
+INSERT INTO item_fts (rowid, item_id, title, body, attachment_names)
+SELECT i.id, i.id, i.title, i.body,
        COALESCE((SELECT group_concat(a.original_name, ' ') FROM attachment a WHERE a.item_id = i.id), '')
 FROM item i;
 
 CREATE TRIGGER item_fts_insert AFTER INSERT ON item
 BEGIN
-    INSERT INTO item_fts (rowid, title, body, attachment_names) VALUES (new.id, new.title, new.body, '');
+    INSERT INTO item_fts (rowid, item_id, title, body, attachment_names) VALUES (new.id, new.id, new.title, new.body, '');
 END;
 
 CREATE TRIGGER item_fts_update AFTER UPDATE OF title, body ON item
 BEGIN
-    UPDATE item_fts SET title = new.title, body = new.body WHERE rowid = new.id;
+    UPDATE item_fts SET title = new.title, body = new.body WHERE item_id = new.id;
 END;
 
 CREATE TRIGGER item_fts_delete AFTER DELETE ON item
 BEGIN
-    DELETE FROM item_fts WHERE rowid = old.id;
+    DELETE FROM item_fts WHERE item_id = old.id;
 END;
 
 CREATE TRIGGER item_fts_attachment_insert AFTER INSERT ON attachment
 BEGIN
     UPDATE item_fts
     SET attachment_names = COALESCE((SELECT group_concat(a.original_name, ' ') FROM attachment a WHERE a.item_id = new.item_id), '')
-    WHERE rowid = new.item_id;
+    WHERE item_id = new.item_id;
 END;
 
 CREATE TRIGGER item_fts_attachment_delete AFTER DELETE ON attachment
 BEGIN
     UPDATE item_fts
     SET attachment_names = COALESCE((SELECT group_concat(a.original_name, ' ') FROM attachment a WHERE a.item_id = old.item_id), '')
-    WHERE rowid = old.item_id;
+    WHERE item_id = old.item_id;
 END;

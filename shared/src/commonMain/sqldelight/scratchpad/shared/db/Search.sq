@@ -5,7 +5,7 @@ SELECT i.id, i.project_id, p.name AS project_name, i.status_id, i.priority, i.ti
        snippet(item_fts, 1, '', '', '…', 12) AS body_snippet,
        (SELECT COUNT(*) FROM attachment a WHERE a.item_id = i.id) AS attachment_count
 FROM item_fts
-JOIN item i ON i.id = item_fts.rowid
+JOIN item i ON i.id = item_fts.item_id
 JOIN project p ON p.id = i.project_id
 WHERE item_fts MATCH ?
 ORDER BY bm25(item_fts), i.id;
