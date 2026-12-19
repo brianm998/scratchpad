@@ -2,6 +2,7 @@ package scratchpad.desktop.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,6 +83,9 @@ fun ProjectPane(state: AppState, modifier: Modifier = Modifier) {
                                     range = m.isShiftPressed,
                                 )
                             }
+                        }
+                        .pointerInput(id) {
+                            detectTapGestures(onDoubleTap = { state.showList() })
                         }
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                         .testTag("project-$id"),
