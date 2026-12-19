@@ -1,0 +1,20 @@
+insertAttachment:
+INSERT INTO attachment (item_id, original_name, stored_path, mime_type, size_bytes, added_at)
+VALUES (?, ?, ?, ?, ?, ?);
+
+updateAttachmentPath:
+UPDATE attachment SET stored_path = ? WHERE id = ?;
+
+selectAttachmentById:
+SELECT id, item_id, original_name, stored_path, mime_type, size_bytes, added_at
+FROM attachment WHERE id = ?;
+
+selectAttachmentsForItem:
+SELECT id, item_id, original_name, stored_path, mime_type, size_bytes, added_at
+FROM attachment WHERE item_id = ? ORDER BY id;
+
+deleteAttachment:
+DELETE FROM attachment WHERE id = ?;
+
+lastInsertRowId:
+SELECT last_insert_rowid();
