@@ -13,7 +13,6 @@ import scratchpad.shared.data.DataDirectory
 import scratchpad.shared.data.DatabaseFactory
 import scratchpad.desktop.platform.AwtClipboardService
 import scratchpad.desktop.platform.DesktopFileOpener
-import scratchpad.shared.attach.AttachmentStore
 import scratchpad.shared.repo.ItemRepository
 import scratchpad.shared.repo.ProjectRepository
 import scratchpad.shared.repo.StatusRepository
