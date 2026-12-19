@@ -20,6 +20,7 @@ next = "test"
 [step.test]
 type = "test"
 category = "testing"
+suites = ["gradle"]
 max_rounds = 3
 on_red = "develop"
 next = "land"
@@ -29,3 +30,11 @@ type = "landing"
 category = "landing"
 max_rounds = 3
 on_red = "develop"
+
+# Gradle build and tests (JDK 21 only; the wrapper downloads the rest).
+[suite.gradle]
+command = "scripts/check.sh"
+level = "unit"
+
+[binding.unit]
+when = ["development", "test_step"]
