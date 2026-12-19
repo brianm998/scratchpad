@@ -20,7 +20,7 @@ class CopyFormatterTest {
     @Test
     fun emptyBody() {
         assertEquals("# T\n\n", CopyFormatter.format("T", "", emptyList()))
-        assertEquals("# T\n\n\n\nAttachments:\n- a", CopyFormatter.format("T", "", listOf("a")))
+        assertEquals("# T\n\nAttachments:\n- a", CopyFormatter.format("T", "", listOf("a")))
     }
 
     @Test

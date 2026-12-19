@@ -9,7 +9,7 @@ object CopyFormatter {
      * Line endings are normalised to `\n` and trailing whitespace of the
      * body is removed. An empty title gives `# ` followed by nothing (no
      * placeholder text). An empty body leaves the heading, a blank line and
-     * nothing else; the output has no trailing newline.
+     * nothing else (with attachments, the list follows that one blank line); the output has no trailing newline.
      */
     fun format(title: String, body: String, attachmentNames: List<String>): String {
         val cleanBody = body.replace("\r\n", "\n").replace('\r', '\n').trimEnd()
@@ -17,7 +17,8 @@ object CopyFormatter {
         sb.append("# ").append(title.replace("\r\n", " ").replace('\n', ' ').replace('\r', ' '))
         sb.append("\n\n").append(cleanBody)
         if (attachmentNames.isNotEmpty()) {
-            sb.append("\n\nAttachments:")
+            if (cleanBody.isNotEmpty()) sb.append("\n\n")
+            sb.append("Attachments:")
             for (name in attachmentNames) sb.append("\n- ").append(name)
         }
         return sb.toString()
