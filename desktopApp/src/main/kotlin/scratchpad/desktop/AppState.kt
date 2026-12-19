@@ -71,7 +71,16 @@ class AppState(
     private val settingsRepo: SettingsRepository? = null,
     /** Shown in the settings view; null when unknown. */
     val dataDir: File? = null,
+    /** Builds the key handler of an editing mode; tests substitute their own. */
+    val keyHandlerFactory: (EditingMode) -> scratchpad.shared.keys.KeyHandler =
+        scratchpad.shared.keys.KeyHandlerFactory::create,
 ) {
+    /** The system clipboard as seen by key handlers. */
+    val clipboardPort: scratchpad.shared.keys.ClipboardPort = object : scratchpad.shared.keys.ClipboardPort {
+        override fun read(): String? = clipboard.getText()
+        override fun write(text: String) = clipboard.setText(text)
+    }
+
     private val _editingMode = MutableStateFlow(settingsRepo?.editingMode() ?: EditingMode.NATIVE)
 
     /** The chosen editing mode; text fields read this and switch immediately. */

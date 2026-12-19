@@ -1,0 +1,106 @@
+package scratchpad.desktop
+
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.withKeyDown
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import scratchpad.desktop.platform.isMac
+import scratchpad.shared.data.DatabaseFactory
+import scratchpad.shared.keys.ClipboardPort
+import scratchpad.shared.keys.EditorText
+import scratchpad.shared.keys.FieldKind
+import scratchpad.shared.keys.KeyHandler
+import scratchpad.shared.keys.KeyHandlerFactory
+import scratchpad.shared.keys.KeyInput
+import scratchpad.shared.keys.KeyResult
+import scratchpad.shared.keys.ModeState
+import scratchpad.shared.nav.NavStateRepository
+import scratchpad.shared.repo.ItemRepository
+import scratchpad.shared.repo.ProjectRepository
+import scratchpad.shared.repo.StatusRepository
+import scratchpad.shared.settings.EditingMode
+import scratchpad.shared.settings.SettingsRepository
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+@OptIn(ExperimentalTestApi::class)
+class ModalFieldTest {
+    /** Turns a typed plain `a` into `A`. */
+    private object UppercaseA : KeyHandler {
+        override fun handle(
+            state: ModeState, input: KeyInput, text: EditorText, field: FieldKind, clipboard: ClipboardPort,
+        ): KeyResult {
+            if (input.key != "a" || input.ctrl || input.alt || input.cmd) return KeyResult(text, state, false)
+            val t = text.text.substring(0, text.selectionStart) + "A" + text.text.substring(text.selectionEnd)
+            return KeyResult(EditorText(t, text.selectionStart + 1), state, true)
+        }
+    }
+
+    private class Fixture(factory: (EditingMode) -> KeyHandler) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val dir = Files.createTempDirectory("scratchpad-test").toFile()
+        val db = DatabaseFactory.open(dir)
+        val projects = ProjectRepository(db)
+        val items = ItemRepository(db)
+        val settings = SettingsRepository(db)
+        val state = AppState(
+            projects, StatusRepository(db), items, FakeClipboard(), scope,
+            navRepo = NavStateRepository(db), settingsRepo = settings, keyHandlerFactory = factory,
+        )
+    }
+
+    @Test
+    fun handlerTransformsTypingInTitleAndBody() = runComposeUiTest {
+        val f = Fixture { UppercaseA }
+        val p = f.projects.create("Alpha")
+        val item = f.items.create(p.id, "")
+        setContent { App(f.state) }
+        f.state.clickProject(p.id, toggle = false, range = false)
+        waitForIdle()
+        f.state.openItem(item.id)
+        waitForIdle()
+
+        onNodeWithTag("edit-title").performClick()
+        onNodeWithTag("edit-title").performKeyInput { pressKey(Key.A); pressKey(Key.A) }
+        waitForIdle()
+        assertEquals("AA", f.state.editSource!!.title.text)
+
+        onNodeWithTag("edit-body").performClick()
+        onNodeWithTag("edit-body").performKeyInput { pressKey(Key.A) }
+        waitForIdle()
+        assertEquals("A", f.state.editSource!!.body.text)
+        f.scope.cancel()
+    }
+
+    @Test
+    fun navigationShortcutsWorkInEveryMode() = runComposeUiTest {
+        val f = Fixture(KeyHandlerFactory::create)
+        val p = f.projects.create("Alpha")
+        val item = f.items.create(p.id, "t")
+        setContent { App(f.state) }
+        f.state.clickProject(p.id, toggle = false, range = false)
+        waitForIdle()
+        for (mode in EditingMode.entries) {
+            f.state.setEditingMode(mode)
+            f.state.openItem(item.id)
+            waitForIdle()
+            onNodeWithTag("edit-body").performClick()
+            onNodeWithTag("edit-body").performKeyInput {
+                if (isMac) withKeyDown(Key.MetaLeft) { pressKey(Key.LeftBracket) }
+                else withKeyDown(Key.AltLeft) { pressKey(Key.DirectionLeft) }
+            }
+            waitForIdle()
+            assertEquals(Screen.ProjectItems, f.state.screen.value, "mode $mode")
+        }
+        f.scope.cancel()
+    }
+}

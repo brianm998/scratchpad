@@ -58,6 +58,9 @@ fun App(state: AppState) {
                     if (e.type == KeyEventType.KeyDown && mod && e.key == Key.N) {
                         state.newItemInFirstSelected()
                         true
+                    } else if (e.type == KeyEventType.KeyDown && mod && e.key == Key.F) {
+                        // Search lands in a later task; the chord stays app-owned so it never reaches a mode.
+                        false
                     } else {
                         false
                     }

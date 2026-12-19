@@ -1,0 +1,78 @@
+package scratchpad.desktop.ui.edit
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.TextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import scratchpad.desktop.platform.isAppShortcut
+import scratchpad.desktop.platform.toKeyInput
+import scratchpad.shared.keys.ClipboardPort
+import scratchpad.shared.keys.EditorText
+import scratchpad.shared.keys.FieldKind
+import scratchpad.shared.keys.KeyEffect
+import scratchpad.shared.keys.KeyHandler
+import scratchpad.shared.keys.ModeState
+
+/**
+ * Text field with a [KeyHandler] in front of it. Key presses go to the handler first;
+ * when it consumes them, the field shows the handler's text and selection instead.
+ * App-owned shortcuts never reach the handler. The handler is replaced at once when
+ * [handler] changes (editing mode switched in settings). [modifier] applies to the field, [containerModifier] to the field plus indicator. [indicator] is shown under
+ * the field with the current mode state (vi uses it for `-- NORMAL --`).
+ */
+@Composable
+fun ModalTextField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    field: FieldKind,
+    handler: KeyHandler,
+    clipboard: ClipboardPort,
+    onFocusEffect: (KeyEffect) -> Unit,
+    modifier: Modifier = Modifier,
+    containerModifier: Modifier = Modifier,
+    fillHeight: Boolean = false,
+    singleLine: Boolean = false,
+    placeholder: @Composable (() -> Unit)? = null,
+    indicator: @Composable (ModeState) -> Unit = {},
+) {
+    var modeState by remember(handler) { mutableStateOf(handler.initialState(field)) }
+    Column(containerModifier) {
+        TextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = singleLine,
+            placeholder = placeholder,
+            modifier = modifier.fillMaxWidth().then(if (fillHeight) Modifier.weight(1f) else Modifier)
+                .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown || isAppShortcut(e)) return@onPreviewKeyEvent false
+                val r = handler.handle(
+                    modeState, e.toKeyInput(),
+                    EditorText(value.text, value.selection.start, value.selection.end), field, clipboard,
+                )
+                modeState = r.modeState
+                if (!r.consumed) return@onPreviewKeyEvent false
+                onValueChange(
+                    TextFieldValue(r.text.text, TextRange(r.text.selectionStart, r.text.selectionEnd)),
+                )
+                for (fx in r.effects) {
+                    when (fx) {
+                        is KeyEffect.WriteClipboard -> clipboard.write(fx.text)
+                        KeyEffect.FocusTitle, KeyEffect.FocusBody -> onFocusEffect(fx)
+                    }
+                }
+                true
+            },
+        )
+        indicator(modeState)
+    }
+}

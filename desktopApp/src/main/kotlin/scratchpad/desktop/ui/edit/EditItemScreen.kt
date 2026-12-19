@@ -11,7 +11,6 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -34,6 +33,8 @@ import scratchpad.desktop.AppState
 import scratchpad.desktop.ui.CompleteButton
 import scratchpad.desktop.ui.CopyButton
 import scratchpad.desktop.ui.ShareButton
+import scratchpad.shared.keys.FieldKind
+import scratchpad.shared.keys.KeyEffect
 
 @Composable
 fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
@@ -57,6 +58,16 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
         (if (f == EditField.TITLE) titleFocus else bodyFocus).requestFocus()
     }
 
+    val mode by app.editingMode.collectAsState()
+    val handler = remember(mode, app) { app.keyHandlerFactory(mode) }
+    val onFocusEffect: (KeyEffect) -> Unit = { fx ->
+        when (fx) {
+            KeyEffect.FocusTitle -> titleFocus.requestFocus()
+            KeyEffect.FocusBody -> bodyFocus.requestFocus()
+            is KeyEffect.WriteClipboard -> {}
+        }
+    }
+
     val projects by app.projects.collectAsState()
     val statuses by app.statuses.collectAsState()
     val snackbar = remember { SnackbarHostState() }
@@ -67,12 +78,17 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize().fileDropTarget { app.addAttachments(itemId, it) }) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextField(
+                ModalTextField(
                     value = state.title,
                     onValueChange = state::onTitleChange,
+                    field = FieldKind.TITLE,
+                    handler = handler,
+                    clipboard = app.clipboardPort,
+                    onFocusEffect = onFocusEffect,
                     singleLine = true,
                     placeholder = { androidx.compose.material3.Text("Title") },
-                    modifier = Modifier.weight(1f).focusRequester(titleFocus).testTag("edit-title")
+                    containerModifier = Modifier.weight(1f),
+                    modifier = Modifier.focusRequester(titleFocus).testTag("edit-title")
                         .onFocusChanged { if (it.isFocused) state.focusedField = EditField.TITLE },
                 )
                 AttachmentStrip(app, itemId)
@@ -98,11 +114,17 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
                     tag = "edit-complete",
                 )
             }
-            TextField(
+            ModalTextField(
                 value = state.body,
                 onValueChange = state::onBodyChange,
+                field = FieldKind.BODY,
+                handler = handler,
+                clipboard = app.clipboardPort,
+                onFocusEffect = onFocusEffect,
                 placeholder = { androidx.compose.material3.Text("Body") },
-                modifier = Modifier.fillMaxWidth().weight(1f).focusRequester(bodyFocus).testTag("edit-body")
+                fillHeight = true,
+                containerModifier = Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier.focusRequester(bodyFocus).testTag("edit-body")
                     .onFocusChanged { if (it.isFocused) state.focusedField = EditField.BODY },
             )
         }

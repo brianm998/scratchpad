@@ -1,0 +1,94 @@
+package scratchpad.shared.keys
+
+/** Pure text navigation helpers shared by the emacs and vi handlers. Positions are cursor offsets. */
+object TextOps {
+    /** Offset of the first character of the line containing [pos]. */
+    fun lineStart(text: String, pos: Int): Int {
+        val i = text.lastIndexOf('\n', pos - 1)
+        return if (pos == 0) 0 else i + 1
+    }
+
+    /** Offset of the newline ending the line containing [pos] (or the text length). */
+    fun lineEnd(text: String, pos: Int): Int {
+        val i = text.indexOf('\n', pos)
+        return if (i < 0) text.length else i
+    }
+
+    /** Moves to the previous line keeping the column; [pos] unchanged on the first line. */
+    fun lineUp(text: String, pos: Int, column: Int = pos - lineStart(text, pos)): Int {
+        val start = lineStart(text, pos)
+        if (start == 0) return pos
+        val prevEnd = start - 1
+        val prevStart = lineStart(text, prevEnd)
+        return prevStart + column.coerceAtMost(prevEnd - prevStart)
+    }
+
+    /** Moves to the next line keeping the column; [pos] unchanged on the last line. */
+    fun lineDown(text: String, pos: Int, column: Int = pos - lineStart(text, pos)): Int {
+        val end = lineEnd(text, pos)
+        if (end >= text.length) return pos
+        val nextStart = end + 1
+        val nextEnd = lineEnd(text, nextStart)
+        return nextStart + column.coerceAtMost(nextEnd - nextStart)
+    }
+
+    private enum class Cls { SPACE, WORD, PUNCT }
+
+    private fun cls(c: Char, big: Boolean): Cls = when {
+        c.isWhitespace() -> Cls.SPACE
+        big -> Cls.WORD
+        c.isLetterOrDigit() || c == '_' -> Cls.WORD
+        else -> Cls.PUNCT
+    }
+
+    /** Vi `w` (or `W` when [big]): start of the next word; the text length at the end. */
+    fun nextWordStart(text: String, pos: Int, big: Boolean = false): Int {
+        var i = pos
+        val n = text.length
+        if (i >= n) return n
+        val c = cls(text[i], big)
+        if (c != Cls.SPACE) while (i < n && cls(text[i], big) == c) i++
+        while (i < n && cls(text[i], big) == Cls.SPACE) i++
+        return i
+    }
+
+    /** Vi `b` / `B`: start of the current word, or of the previous one when already at a start. */
+    fun prevWordStart(text: String, pos: Int, big: Boolean = false): Int {
+        var i = pos
+        while (i > 0 && cls(text[i - 1], big) == Cls.SPACE) i--
+        if (i == 0) return 0
+        val c = cls(text[i - 1], big)
+        while (i > 0 && cls(text[i - 1], big) == c) i--
+        return i
+    }
+
+    /** Vi `e` / `E`: offset of the last character of the current or next word (the text end if none). */
+    fun wordEnd(text: String, pos: Int, big: Boolean = false): Int {
+        val n = text.length
+        var i = pos + 1
+        while (i < n && cls(text[i], big) == Cls.SPACE) i++
+        if (i >= n) return maxOf(n - 1, pos).coerceIn(0, n)
+        val c = cls(text[i], big)
+        while (i + 1 < n && cls(text[i + 1], big) == c) i++
+        return i
+    }
+
+    private fun isEmacsWord(c: Char) = c.isLetterOrDigit()
+
+    /** Emacs `M-f`: end of the next word. */
+    fun emacsWordForward(text: String, pos: Int): Int {
+        var i = pos
+        val n = text.length
+        while (i < n && !isEmacsWord(text[i])) i++
+        while (i < n && isEmacsWord(text[i])) i++
+        return i
+    }
+
+    /** Emacs `M-b`: start of the previous word. */
+    fun emacsWordBackward(text: String, pos: Int): Int {
+        var i = pos
+        while (i > 0 && !isEmacsWord(text[i - 1])) i--
+        while (i > 0 && isEmacsWord(text[i - 1])) i--
+        return i
+    }
+}
