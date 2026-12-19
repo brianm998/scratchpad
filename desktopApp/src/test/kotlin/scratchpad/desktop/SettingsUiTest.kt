@@ -61,7 +61,7 @@ class SettingsUiTest {
         waitForIdle()
         assertNull(statuses.list().firstOrNull { it.name == "review2" })
 
-        state.goBack()
+        onNodeWithTag("nav-back").performClick()
         waitForIdle()
         assertEquals(Screen.ProjectItems, state.screen.value)
         scope.cancel()
