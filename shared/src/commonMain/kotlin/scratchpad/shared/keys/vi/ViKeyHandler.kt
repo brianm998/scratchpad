@@ -10,6 +10,7 @@ import scratchpad.shared.keys.KeyResult
 import scratchpad.shared.keys.Keys
 import scratchpad.shared.keys.ModeState
 import scratchpad.shared.keys.TextOps
+import scratchpad.shared.keys.UndoStack
 
 /**
  * Vi keymap: Normal and Insert modes. In Normal the cursor is a one-character block,
@@ -38,7 +39,97 @@ object ViKeyHandler : KeyHandler {
         clipboard: ClipboardPort,
     ): KeyResult {
         val s = state as? ViState ?: ViState()
-        return if (s.mode == ViMode.INSERT) insert(s, input, text) else normal(s, input, text, field, clipboard)
+        return if (s.mode == ViMode.INSERT) handleInsert(s, input, text) else handleNormal(s, input, text, field, clipboard)
+    }
+
+    private fun keyChar(i: KeyInput): Char? = i.char ?: i.key.singleOrNull()?.let { if (i.shift) it.uppercaseChar() else it }
+
+    private fun handleInsert(s: ViState, input: KeyInput, text: EditorText): KeyResult {
+        val r = insert(s, input, text)
+        if (!isEscape(input)) return r
+        return finishInsert(s, r, text, s.insertStart, s.recording, replayText = null)
+    }
+
+    /** Ends an Insert session: records the undo step and the `.` command. */
+    private fun finishInsert(s: ViState, r: KeyResult, text: EditorText, start: EditorText?, rec: List<KeyInput>, replayText: String?): KeyResult {
+        val inserted = replayText ?: if (start != null) {
+            val delta = text.text.length - start.text.length
+            if (delta > 0 && text.cursor >= delta) text.text.substring(text.cursor - delta, text.cursor) else ""
+        } else ""
+        var undo = s.undo
+        var redo = s.redo
+        s.preInsert?.let { if (it.text != text.text) { undo = undo.push(it); redo = UndoStack() } }
+        val last = if (rec.isNotEmpty()) ViChange(rec, inserted) else s.lastChange
+        val ns = (r.modeState as ViState).copy(undo = undo, redo = redo, lastChange = last)
+        return KeyResult(r.text, ns, r.consumed, r.effects)
+    }
+
+    private fun handleNormal(s: ViState, input: KeyInput, text: EditorText, field: FieldKind, clipboard: ClipboardPort): KeyResult {
+        val idle = s.op == null && !s.pendingG && s.pendingFind == null && !s.pendingR
+        if (idle && !input.cmd && !input.alt) {
+            val ch = keyChar(input)
+            when {
+                input.ctrl && input.key == "r" -> return undoRedo(s, text, redo = true)
+                !input.ctrl && ch == 'u' -> return undoRedo(s, text, redo = false)
+                !input.ctrl && ch == '.' -> return dotRepeat(s, text, field, clipboard)
+            }
+        }
+        val rec = s.recording + input
+        val r = normal(s, input, text, field, clipboard)
+        val rs = r.modeState as ViState
+        val carried = rs.copy(undo = s.undo, redo = s.redo, lastChange = s.lastChange, recording = rec, preInsert = s.preInsert, insertStart = s.insertStart)
+        return when {
+            rs.mode == ViMode.INSERT -> KeyResult(r.text, carried.copy(preInsert = text, insertStart = r.text), r.consumed, r.effects)
+            rs.pending -> KeyResult(r.text, carried, r.consumed, r.effects)
+            r.text.text != text.text && r.consumed -> KeyResult(
+                r.text,
+                carried.copy(undo = s.undo.push(text), redo = UndoStack(), lastChange = ViChange(rec), recording = emptyList()),
+                true, r.effects,
+            )
+            else -> KeyResult(r.text, carried.copy(recording = emptyList()), r.consumed, r.effects)
+        }
+    }
+
+    private fun undoRedo(s: ViState, text: EditorText, redo: Boolean): KeyResult {
+        var st = s.cleared().copy(recording = emptyList())
+        var cur = text
+        repeat(s.count ?: 1) {
+            val src = if (redo) st.redo else st.undo
+            val (prev, rest) = src.pop() ?: return@repeat
+            val other = (if (redo) st.undo else st.redo).push(cur)
+            st = if (redo) st.copy(redo = rest, undo = other) else st.copy(undo = rest, redo = other)
+            cur = prev
+        }
+        return KeyResult(block(cur.text, normalPos(cur)), st, true)
+    }
+
+    private fun dotRepeat(s: ViState, text: EditorText, field: FieldKind, clipboard: ClipboardPort): KeyResult {
+        val change = s.lastChange ?: return KeyResult(text, s.cleared().copy(recording = emptyList()), true)
+        val keys = if (s.count != null) {
+            s.count.toString().map { KeyInput(it.toString(), it) } + change.keys.dropWhile { keyChar(it)?.isDigit() == true }
+        } else change.keys
+        var st = s.cleared().copy(recording = emptyList(), preInsert = null, insertStart = null)
+        var cur = text
+        val fx = mutableListOf<KeyEffect>()
+        for (k in keys) {
+            val r = normal(st, k, cur, field, clipboard)
+            st = r.modeState as ViState; cur = r.text; fx += r.effects
+        }
+        if (st.mode == ViMode.INSERT) {
+            val c = cur.cursor
+            val nt = cur.text.substring(0, c) + change.insertText + cur.text.substring(c)
+            val typed = EditorText(nt, c + change.insertText.length)
+            val esc = insert(st, KeyInput(Keys.ESCAPE), typed)
+            cur = esc.text; st = esc.modeState as ViState; fx += esc.effects
+        }
+        val changed = cur.text != text.text
+        val ns = st.copy(
+            undo = if (changed) s.undo.push(text) else s.undo,
+            redo = if (changed) UndoStack() else s.redo,
+            lastChange = ViChange(keys, change.insertText),
+            recording = emptyList(), preInsert = null, insertStart = null,
+        )
+        return KeyResult(cur, ns, true, fx)
     }
 
     private fun insert(s: ViState, input: KeyInput, text: EditorText): KeyResult {
