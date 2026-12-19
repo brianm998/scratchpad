@@ -47,7 +47,7 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
     var newProject by remember { mutableStateOf(false) }
     var newStatus by remember { mutableStateOf(false) }
 
-    Box(modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize().fileDropTarget { app.addAttachments(itemId, it) }) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextField(
@@ -58,8 +58,7 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
                     modifier = Modifier.weight(1f).testTag("edit-title")
                         .onFocusChanged { if (it.isFocused) state.focusedField = EditField.TITLE },
                 )
-                // Reserved for the attachment icons (attachments UI task).
-                Box(Modifier.testTag("attachment-slot"))
+                AttachmentStrip(app, itemId)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ProjectPicker(projects.map { it.project }, state.projectId, state::selectProject) { newProject = true }

@@ -8,6 +8,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import scratchpad.desktop.platform.AwtSaveDialog
 import scratchpad.desktop.platform.ClipboardService
+import scratchpad.desktop.platform.FileOpener
+import scratchpad.desktop.platform.NoOpFileOpener
+import scratchpad.shared.attach.Attachment
+import scratchpad.shared.attach.AttachmentStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
+import java.io.File
 import scratchpad.desktop.platform.DesktopMailLauncher
 import scratchpad.desktop.platform.MailLauncher
 import scratchpad.desktop.platform.SaveDialog
@@ -46,6 +53,8 @@ class AppState(
     private val scope: CoroutineScope,
     private val mailLauncher: MailLauncher = DesktopMailLauncher(),
     private val saveDialog: SaveDialog = AwtSaveDialog(),
+    private val attachments: AttachmentStore? = null,
+    private val fileOpener: FileOpener = NoOpFileOpener,
 ) {
     private val _projects = MutableStateFlow(projectRepo.list())
     val projects: StateFlow<List<ProjectSummary>> = _projects.asStateFlow()
@@ -171,5 +180,29 @@ class AppState(
 
     fun completeItem(id: Long) {
         itemRepo.complete(id)
+    }
+
+    fun attachmentsOf(itemId: Long): List<Attachment> = attachments?.listForItem(itemId) ?: emptyList()
+
+    fun observeAttachments(itemId: Long): Flow<List<Attachment>> =
+        attachments?.observeForItem(itemId) ?: flowOf(emptyList())
+
+    fun attachmentFile(a: Attachment): File = attachments?.fileFor(a) ?: File(a.storedPath)
+
+    /** Copies the files into the item's attachments off the UI thread (what a drop calls). */
+    fun addAttachments(itemId: Long, paths: List<String>) {
+        val store = attachments ?: return
+        scope.launch(Dispatchers.IO) {
+            paths.forEach { p ->
+                try { store.add(itemId, p) } catch (_: Exception) { /* unreadable or directory: skipped */ }
+            }
+        }
+    }
+
+    fun openAttachment(a: Attachment) = fileOpener.open(attachmentFile(a))
+
+    fun deleteAttachment(id: Long) {
+        val store = attachments ?: return
+        scope.launch(Dispatchers.IO) { store.delete(id) }
     }
 }
