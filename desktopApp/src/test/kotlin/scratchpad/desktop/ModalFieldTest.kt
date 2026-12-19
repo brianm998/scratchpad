@@ -2,6 +2,7 @@ package scratchpad.desktop
 
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -127,6 +128,40 @@ class ModalFieldTest {
         onNodeWithTag("edit-body").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Y) } }
         waitForIdle()
         assertEquals("hello world", f.state.editSource!!.body.text)
+        f.scope.cancel()
+    }
+
+    @Test
+    fun emacsMarkSelectsKillsAndYanks() = runComposeUiTest {
+        val f = Fixture(KeyHandlerFactory::create)
+        val p = f.projects.create("Alpha")
+        val item = f.items.create(p.id, "t")
+        f.state.setEditingMode(EditingMode.EMACS)
+        setContent { App(f.state) }
+        f.state.clickProject(p.id, toggle = false, range = false)
+        waitForIdle()
+        f.state.openItem(item.id)
+        waitForIdle()
+        onNodeWithTag("edit-body").performClick()
+        onNodeWithTag("edit-body").performTextInput("hello world")
+        waitForIdle()
+        fun ctrl(k: Key) = onNodeWithTag("edit-body").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(k) } }
+        ctrl(Key.A)
+        ctrl(Key.Spacebar)
+        waitForIdle()
+        onNodeWithTag("edit-body").assertIsFocused()
+        repeat(5) { ctrl(Key.F) }
+        waitForIdle()
+        // The caret stays visible: the real selection is collapsed at point.
+        assertEquals(5, f.state.editSource!!.body.selection.start)
+        assertEquals(5, f.state.editSource!!.body.selection.end)
+        ctrl(Key.W)
+        waitForIdle()
+        assertEquals(" world", f.state.editSource!!.body.text)
+        ctrl(Key.E)
+        ctrl(Key.Y)
+        waitForIdle()
+        assertEquals(" worldhello", f.state.editSource!!.body.text)
         f.scope.cancel()
     }
 
