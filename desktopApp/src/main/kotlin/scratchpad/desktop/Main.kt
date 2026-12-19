@@ -22,7 +22,7 @@ fun main() = application {
             CoroutineScope(SupervisorJob() + Dispatchers.Default),
         )
     }
-    Window(onCloseRequest = ::exitApplication, title = AppInfo.name) {
+    Window(onCloseRequest = { state.flushEdits(); exitApplication() }, title = AppInfo.name) {
         App(state)
     }
 }

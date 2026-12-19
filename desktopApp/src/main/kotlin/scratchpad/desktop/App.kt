@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import scratchpad.desktop.ui.ItemList
+import scratchpad.desktop.ui.edit.EditItemScreen
 import scratchpad.desktop.ui.ProjectPane
 import scratchpad.desktop.ui.TopBar
 
@@ -70,9 +71,6 @@ private fun MainPane(state: AppState, modifier: Modifier) {
     val screen by state.screen.collectAsState()
     when (val sc = screen) {
         Screen.ProjectItems -> ItemList(state, modifier)
-        is Screen.ItemEdit -> Column(modifier.padding(16.dp)) {
-            TextButton(onClick = { state.showList() }, modifier = Modifier.testTag("back")) { Text("Back") }
-            Text("Item ${sc.itemId}", modifier = Modifier.testTag("item-placeholder"))
-        }
+        is Screen.ItemEdit -> EditItemScreen(state, sc.itemId, modifier)
     }
 }
