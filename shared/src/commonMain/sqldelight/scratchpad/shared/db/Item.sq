@@ -24,3 +24,6 @@ FROM item i JOIN project p ON p.id = i.project_id;
 
 lastInsertRowId:
 SELECT last_insert_rowid();
+
+selectAttachmentNames:
+SELECT original_name FROM attachment WHERE item_id = ? ORDER BY added_at, id;

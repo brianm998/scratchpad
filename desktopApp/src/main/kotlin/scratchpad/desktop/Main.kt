@@ -9,13 +9,18 @@ import kotlinx.coroutines.SupervisorJob
 import scratchpad.shared.AppInfo
 import scratchpad.shared.data.DataDirectory
 import scratchpad.shared.data.DatabaseFactory
+import scratchpad.desktop.platform.AwtClipboardService
+import scratchpad.shared.repo.ItemRepository
 import scratchpad.shared.repo.ProjectRepository
 import scratchpad.shared.repo.StatusRepository
 
 fun main() = application {
     val state = remember {
         val db = DatabaseFactory.open(DataDirectory().ensureCreated())
-        AppState(ProjectRepository(db), StatusRepository(db), CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        AppState(
+            ProjectRepository(db), StatusRepository(db), ItemRepository(db), AwtClipboardService(),
+            CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        )
     }
     Window(onCloseRequest = ::exitApplication, title = AppInfo.name) {
         App(state)

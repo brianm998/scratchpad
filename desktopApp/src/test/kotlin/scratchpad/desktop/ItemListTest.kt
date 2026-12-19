@@ -1,0 +1,112 @@
+package scratchpad.desktop
+
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.runComposeUiTest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import scratchpad.desktop.platform.ClipboardService
+import scratchpad.shared.copy.CopyFormatter
+import scratchpad.shared.data.DatabaseFactory
+import scratchpad.shared.model.Priority
+import scratchpad.shared.repo.ItemRepository
+import scratchpad.shared.repo.ProjectRepository
+import scratchpad.shared.repo.StatusRepository
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class FakeClipboard : ClipboardService {
+    var copied: String? = null
+    override fun setText(text: String) {
+        copied = text
+    }
+}
+
+@OptIn(ExperimentalTestApi::class)
+private fun ComposeUiTest.count(tag: String) = onAllNodesWithTag(tag).fetchSemanticsNodes().size
+
+@OptIn(ExperimentalTestApi::class)
+class ItemListTest {
+    private class Fixture(val scope: CoroutineScope) {
+        val clipboard = FakeClipboard()
+        val db = DatabaseFactory.open(Files.createTempDirectory("scratchpad-test").toFile())
+        val projects = ProjectRepository(db)
+        val items = ItemRepository(db)
+        val state = AppState(projects, StatusRepository(db), items, clipboard, scope)
+    }
+
+    private fun fixture() = Fixture(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+
+    @Test
+    fun groupsItemsByProjectInPriorityOrder() = runComposeUiTest {
+        val f = fixture()
+        val a = f.projects.create("Alpha")
+        val b = f.projects.create("Beta")
+        val low = f.items.create(a.id, "low")
+        f.items.update(low.id, "low", "", a.id, low.statusId, Priority.LOW)
+        val urgent = f.items.create(a.id, "urgent")
+        f.items.update(urgent.id, "urgent", "", a.id, urgent.statusId, Priority.URGENT)
+        val other = f.items.create(b.id, "other")
+        f.state.clickProject(a.id, toggle = false, range = false)
+        f.state.clickProject(b.id, toggle = true, range = false)
+        setContent { App(f.state) }
+        waitUntil { count("header-${b.id}") == 1 }
+        onNodeWithTag("header-${a.id}").assertIsDisplayed()
+        onNodeWithTag("header-${b.id}").assertIsDisplayed()
+        onNodeWithTag("item-row-${other.id}").assertIsDisplayed()
+        val ys = listOf(urgent.id, low.id).map { onNodeWithTag("item-row-$it").fetchSemanticsNode().positionInRoot.y }
+        assertTrue(ys[0] < ys[1])
+        f.scope.cancel()
+    }
+
+    @Test
+    fun copyPutsFormattedTextAndShowsCopied() = runComposeUiTest {
+        val f = fixture()
+        val a = f.projects.create("Alpha")
+        val item = f.items.create(a.id, "Title", "Body text")
+        f.state.clickProject(a.id, toggle = false, range = false)
+        setContent { App(f.state) }
+        waitUntil { count("copy-${item.id}") == 1 }
+        onNodeWithTag("copy-${item.id}").performClick()
+        waitForIdle()
+        assertEquals(CopyFormatter.format("Title", "Body text", emptyList()), f.clipboard.copied)
+        onNodeWithText("Copied").assertIsDisplayed()
+        f.scope.cancel()
+    }
+
+    @Test
+    fun completeRemovesRowAndDoneFilterBringsItBack() = runComposeUiTest {
+        val f = fixture()
+        val a = f.projects.create("Alpha")
+        val item = f.items.create(a.id, "Task")
+        f.state.clickProject(a.id, toggle = false, range = false)
+        setContent { App(f.state) }
+        waitUntil { count("complete-${item.id}") == 1 }
+        onNodeWithTag("complete-${item.id}").performClick()
+        waitUntil { count("item-row-${item.id}") == 0 }
+        f.state.toggleStatus(f.state.statuses.value.first { it.name == "done" }.id)
+        waitUntil { count("item-row-${item.id}") == 1 }
+        f.scope.cancel()
+    }
+
+    @Test
+    fun emptyStates() = runComposeUiTest {
+        val f = fixture()
+        val a = f.projects.create("Alpha")
+        setContent { App(f.state) }
+        onNodeWithTag("empty-no-project").assertIsDisplayed()
+        f.state.clickProject(a.id, toggle = false, range = false)
+        waitUntil { count("empty-no-items") == 1 }
+        f.scope.cancel()
+    }
+}
