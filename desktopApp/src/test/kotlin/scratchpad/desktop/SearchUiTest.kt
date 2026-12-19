@@ -62,7 +62,7 @@ class SearchUiTest {
 
     private fun androidx.compose.ui.test.ComposeUiTest.type(text: String) {
         onNodeWithTag("search-field").performTextInput(text)
-        waitUntil(5000) { state0?.screen?.value == Screen.Search }
+        waitUntil(timeoutMillis = 5000) { state0?.screen?.value == Screen.Search }
         waitForIdle()
     }
 
@@ -76,29 +76,29 @@ class SearchUiTest {
         setContent { App(f.state) }
         waitForIdle()
         type("apple")
-        waitUntil(5000) { exists("search-result-${f.b1.id}") }
+        waitUntil(timeoutMillis = 5000) { exists("search-result-${f.b1.id}") }
         listOf(f.a1, f.a2, f.b1).forEach { onNodeWithTag("search-result-${it.id}").assertIsDisplayed() }
         assertTrue(exists("search-header-${f.alpha.id}") && exists("search-header-${f.beta.id}"))
         assertEquals(0, onAllNodesWithTagCount("search-result-${f.b2.id}"))
 
         // Title scope narrows.
         onNodeWithTag("search-scope-TITLE").performClick()
-        waitUntil(5000) { !exists("search-result-${f.a2.id}") }
+        waitUntil(timeoutMillis = 5000) { !exists("search-result-${f.a2.id}") }
         assertTrue(exists("search-result-${f.a1.id}"))
         assertEquals(0, onAllNodesWithTagCount("search-result-${f.b1.id}"))
         onNodeWithTag("search-scope-EVERYTHING").performClick()
-        waitUntil(5000) { exists("search-result-${f.a2.id}") }
+        waitUntil(timeoutMillis = 5000) { exists("search-result-${f.a2.id}") }
 
         // Open a result, then back.
         onNodeWithTag("search-result-${f.a2.id}").performClick()
-        waitUntil(5000) { f.state.screen.value is Screen.ItemEdit }
+        waitUntil(timeoutMillis = 5000) { f.state.screen.value is Screen.ItemEdit }
         f.state.goBack()
-        waitUntil(5000) { exists("search-result-${f.a2.id}") }
+        waitUntil(timeoutMillis = 5000) { exists("search-result-${f.a2.id}") }
         assertEquals(Screen.Search, f.state.screen.value)
 
         // Clear returns to the previous list screen.
         onNodeWithTag("search-clear").performClick()
-        waitUntil(5000) { f.state.screen.value == Screen.ProjectItems }
+        waitUntil(timeoutMillis = 5000) { f.state.screen.value == Screen.ProjectItems }
         assertEquals("", f.state.searchInput.value)
         f.scope.cancel()
     }
@@ -110,7 +110,7 @@ class SearchUiTest {
         setContent { App(f.state) }
         waitForIdle()
         type("zebra")
-        waitUntil(5000) { exists("search-result-${f.b2.id}") }
+        waitUntil(timeoutMillis = 5000) { exists("search-result-${f.b2.id}") }
         assertTrue(exists("search-attachment-${f.b2.id}"))
         f.scope.cancel()
     }
@@ -123,10 +123,10 @@ class SearchUiTest {
         waitForIdle()
         f.store.add(f.b1.id, File(Files.createTempDirectory("src").toFile(), "x.txt").apply { writeText("x") }.path)
         type("cinnamon")
-        waitUntil(5000) { exists("search-result-${f.a1.id}") && exists("search-result-${f.b1.id}") }
+        waitUntil(timeoutMillis = 5000) { exists("search-result-${f.a1.id}") && exists("search-result-${f.b1.id}") }
         onNodeWithTag("search-has-attachments").performClick()
-        waitUntil(5000) { f.state.activeSearch.value.hasAttachments }
-        waitUntil(5000) { !exists("search-result-${f.a1.id}") && exists("search-result-${f.b1.id}") }
+        waitUntil(timeoutMillis = 5000) { f.state.activeSearch.value.hasAttachments }
+        waitUntil(timeoutMillis = 5000) { !exists("search-result-${f.a1.id}") && exists("search-result-${f.b1.id}") }
         f.scope.cancel()
     }
 }
