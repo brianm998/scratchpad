@@ -22,7 +22,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.LaunchedEffect
+import scratchpad.shared.nav.FocusedField
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -39,6 +43,19 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
         return
     }
     DisposableEffect(state) { onDispose { app.closeEditState(state) } }
+    DisposableEffect(state) {
+        app.editSource = state
+        onDispose { if (app.editSource === state) app.editSource = null }
+    }
+    val titleFocus = remember { FocusRequester() }
+    val bodyFocus = remember { FocusRequester() }
+    LaunchedEffect(state) {
+        val e = app.currentEntry()?.takeIf { it.itemId == itemId } ?: return@LaunchedEffect
+        val field = e.focusedField ?: return@LaunchedEffect
+        val f = if (field == FocusedField.TITLE) EditField.TITLE else EditField.BODY
+        state.restoreSelection(f, e.cursorStart, e.cursorEnd)
+        (if (f == EditField.TITLE) titleFocus else bodyFocus).requestFocus()
+    }
 
     val projects by app.projects.collectAsState()
     val statuses by app.statuses.collectAsState()
@@ -55,7 +72,7 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
                     onValueChange = state::onTitleChange,
                     singleLine = true,
                     placeholder = { androidx.compose.material3.Text("Title") },
-                    modifier = Modifier.weight(1f).testTag("edit-title")
+                    modifier = Modifier.weight(1f).focusRequester(titleFocus).testTag("edit-title")
                         .onFocusChanged { if (it.isFocused) state.focusedField = EditField.TITLE },
                 )
                 AttachmentStrip(app, itemId)
@@ -85,7 +102,7 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
                 value = state.body,
                 onValueChange = state::onBodyChange,
                 placeholder = { androidx.compose.material3.Text("Body") },
-                modifier = Modifier.fillMaxWidth().weight(1f).testTag("edit-body")
+                modifier = Modifier.fillMaxWidth().weight(1f).focusRequester(bodyFocus).testTag("edit-body")
                     .onFocusChanged { if (it.isFocused) state.focusedField = EditField.BODY },
             )
         }

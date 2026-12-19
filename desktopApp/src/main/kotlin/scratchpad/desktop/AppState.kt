@@ -35,6 +35,13 @@ import scratchpad.shared.model.Status
 import scratchpad.shared.repo.ProjectRepository
 import scratchpad.shared.repo.StatusRepository
 import scratchpad.desktop.ui.edit.EditItemState
+import scratchpad.desktop.ui.edit.EditField
+import scratchpad.shared.nav.FocusedField
+import scratchpad.shared.nav.NavEntry
+import scratchpad.shared.nav.NavFilter
+import scratchpad.shared.nav.NavStateRepository
+import scratchpad.shared.nav.NavigationHistory
+import scratchpad.shared.nav.Screen as NavScreen
 
 sealed interface Screen {
     /** Grouped item list of the selected projects. */
@@ -55,6 +62,7 @@ class AppState(
     private val saveDialog: SaveDialog = AwtSaveDialog(),
     private val attachments: AttachmentStore? = null,
     private val fileOpener: FileOpener = NoOpFileOpener,
+    private val navRepo: NavStateRepository? = null,
 ) {
     private val _projects = MutableStateFlow(projectRepo.list())
     val projects: StateFlow<List<ProjectSummary>> = _projects.asStateFlow()
@@ -74,22 +82,158 @@ class AppState(
     private val _newProjectError = MutableStateFlow<String?>(null)
     val newProjectError: StateFlow<String?> = _newProjectError.asStateFlow()
 
+    private val history: NavigationHistory = navRepo?.load() ?: NavigationHistory()
+
+    private val _canGoBack = MutableStateFlow(false)
+    val canGoBack: StateFlow<Boolean> = _canGoBack.asStateFlow()
+    private val _canGoForward = MutableStateFlow(false)
+    val canGoForward: StateFlow<Boolean> = _canGoForward.asStateFlow()
+
+    /** Bumped when a history move (back/forward/restore) happens; screens re-create from the entry on change. */
+    private val _restoreToken = MutableStateFlow(0)
+    val restoreToken: StateFlow<Int> = _restoreToken.asStateFlow()
+
+    /** Set by the list view: returns (firstVisibleItemIndex, firstVisibleItemScrollOffset). */
+    @Volatile var listScrollSource: (() -> Pair<Int, Int>)? = null
+
+    /** Set by the edit view: the open edit state, for focus and cursor. */
+    @Volatile var editSource: EditItemState? = null
+
     init {
+        restoreInitial()
         scope.launch { projectRepo.observeAll().collect { _projects.value = it } }
         scope.launch { statusRepo.observeAll().collect { _statuses.value = it } }
     }
 
-    fun toggleStatus(id: Long) = _filter.update {
-        it.copy(statusIds = if (id in it.statusIds) it.statusIds - id else it.statusIds + id)
+    fun toggleStatus(id: Long) {
+        _filter.update { it.copy(statusIds = if (id in it.statusIds) it.statusIds - id else it.statusIds + id) }
+        pushCurrentScreen()
     }
 
-    fun togglePriority(p: Priority) = _filter.update {
-        it.copy(priorities = if (p in it.priorities) it.priorities - p else it.priorities + p)
+    fun togglePriority(p: Priority) {
+        _filter.update { it.copy(priorities = if (p in it.priorities) it.priorities - p else it.priorities + p) }
+        pushCurrentScreen()
     }
 
     fun clickProject(id: Long, toggle: Boolean, range: Boolean) {
         val ordered = _projects.value.map { it.project.id }
         _selection.update { it.click(id, ordered, toggle, range) }
+        pushCurrentScreen()
+    }
+
+    // ---- navigation history ----
+
+    private fun entryFor(screen: Screen) = NavEntry(
+        screen = when (screen) {
+            Screen.ProjectItems -> NavScreen.LIST
+            is Screen.ItemEdit -> NavScreen.EDIT
+        },
+        projectIds = _selection.value.ids.sorted(),
+        itemId = (screen as? Screen.ItemEdit)?.itemId,
+        filter = NavFilter(_filter.value.statusIds, _filter.value.priorities),
+    )
+
+    /** Entry with the saved view state (scroll, focus, cursor) cleared, for comparing targets. */
+    private fun NavEntry.target() = copy(
+        scrollIndex = 0, scrollOffset = 0, focusedField = null, cursorStart = 0, cursorEnd = 0,
+    )
+
+    /** Writes scroll, focus and cursor of the visible screen into the current history entry. */
+    private fun captureCurrent() {
+        val scroll = listScrollSource?.invoke()
+        val edit = editSource
+        history.updateCurrent { e ->
+            when (e.screen) {
+                NavScreen.LIST -> if (scroll != null) e.copy(scrollIndex = scroll.first, scrollOffset = scroll.second) else e
+                NavScreen.EDIT -> {
+                    val sel = edit?.takeIf { it.itemId == e.itemId }?.focusedSelection
+                    val field = edit?.takeIf { it.itemId == e.itemId }?.focusedField
+                    if (edit != null && edit.itemId == e.itemId) {
+                        e.copy(
+                            focusedField = field?.let { if (it == EditField.TITLE) FocusedField.TITLE else FocusedField.BODY },
+                            cursorStart = sel?.start ?: 0,
+                            cursorEnd = sel?.end ?: 0,
+                        )
+                    } else {
+                        e
+                    }
+                }
+                else -> e
+            }
+        }
+    }
+
+    private fun refreshNavFlags() {
+        _canGoBack.value = history.canGoBack
+        _canGoForward.value = history.canGoForward
+    }
+
+    private fun persistNav() {
+        navRepo?.save(history)
+        refreshNavFlags()
+    }
+
+    /** Saves the view state of the current entry, pushes the entry for [screen] and persists. */
+    private fun push(screen: Screen) {
+        captureCurrent()
+        val entry = entryFor(screen)
+        _screen.value = screen
+        if (history.current?.target() != entry) history.navigate(entry)
+        persistNav()
+    }
+
+    private fun pushCurrentScreen() = push(_screen.value)
+
+    private fun isValid(e: NavEntry): Boolean = when (e.screen) {
+        NavScreen.EDIT -> e.itemId != null && itemRepo.get(e.itemId!!) != null
+        NavScreen.LIST -> e.projectIds.isEmpty() || projectRepo.list().any { it.project.id in e.projectIds }
+        else -> true
+    }
+
+    private fun apply(e: NavEntry) {
+        val existing = projectRepo.list().map { it.project.id }.toSet()
+        val ids = e.projectIds.filter { it in existing }
+        _selection.value = ProjectSelection(ids.toSet(), ids.lastOrNull())
+        _filter.value = ItemFilter(e.filter.statusIds, e.filter.priorities)
+        _screen.value = when (e.screen) {
+            NavScreen.EDIT -> e.itemId?.let { Screen.ItemEdit(it) } ?: Screen.ProjectItems
+            // Hook: the search UI task renders NavScreen.SEARCH (entry.search); until then it shows the list.
+            NavScreen.LIST, NavScreen.SEARCH, NavScreen.SETTINGS -> Screen.ProjectItems
+        }
+    }
+
+    private fun restoreInitial() {
+        var e = history.current
+        if (e != null && !isValid(e)) e = history.back(::isValid)
+        if (e == null) {
+            history.navigate(entryFor(Screen.ProjectItems))
+        } else {
+            apply(e)
+        }
+        persistNav()
+    }
+
+    /** The history entry being shown; screens read their saved scroll and cursor from it. */
+    fun currentEntry(): NavEntry? = history.current
+
+    fun goBack() {
+        if (!history.canGoBack) return
+        captureCurrent()
+        val e = history.back(::isValid) ?: return
+        moveTo(e)
+    }
+
+    fun goForward() {
+        if (!history.canGoForward) return
+        captureCurrent()
+        val e = history.forward(::isValid) ?: return
+        moveTo(e)
+    }
+
+    private fun moveTo(e: NavEntry) {
+        apply(e)
+        persistNav()
+        _restoreToken.update { it + 1 }
     }
 
     /** Creates and selects a project; returns false (with [newProjectError] set) on failure. */
@@ -97,6 +241,7 @@ class AppState(
         val p = projectRepo.create(name)
         _projects.value = projectRepo.list()
         _selection.value = ProjectSelection().single(p.id)
+        pushCurrentScreen()
         _newProjectError.value = null
         true
     } catch (e: RepositoryException) {
@@ -116,13 +261,9 @@ class AppState(
                 if (ids.isEmpty()) kotlinx.coroutines.flow.flowOf(emptyList()) else itemRepo.observeItems(ids, f)
             }
 
-    fun openItem(id: Long) {
-        _screen.value = Screen.ItemEdit(id)
-    }
+    fun openItem(id: Long) = push(Screen.ItemEdit(id))
 
-    fun showList() {
-        _screen.value = Screen.ProjectItems
-    }
+    fun showList() = push(Screen.ProjectItems)
 
     /** Returns from the edit view to the list. */
     fun closeItem() = showList()
@@ -145,6 +286,8 @@ class AppState(
     fun flushEdits() {
         val open = synchronized(editStates) { editStates.toList() }
         open.forEach { it.flush() }
+        captureCurrent()
+        navRepo?.save(history)
     }
 
     /** Creates an empty item in [projectId] and opens it. */
