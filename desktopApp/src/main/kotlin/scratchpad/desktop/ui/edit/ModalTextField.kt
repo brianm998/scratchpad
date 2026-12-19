@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.TextFieldValue
 import scratchpad.desktop.platform.isAppShortcut
+import scratchpad.desktop.platform.isStrayControlChar
 import scratchpad.desktop.platform.toKeyInput
 import scratchpad.shared.keys.ClipboardPort
 import scratchpad.shared.keys.EditorText
@@ -80,6 +81,7 @@ fun ModalTextField(
             modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.then(if (fillHeight) Modifier.weight(1f) else Modifier)
                 .onPreviewKeyEvent { e ->
                 if (KEYLOG) System.err.println("[keylog] ${e.type} key=${e.key} ctrl=${e.isCtrlPressed} alt=${e.isAltPressed} shortcut=${isAppShortcut(e)}")
+                if (!isAppShortcut(e) && isStrayControlChar(e.type, e.isCtrlPressed)) return@onPreviewKeyEvent true
                 if (e.type != KeyEventType.KeyDown || isAppShortcut(e)) return@onPreviewKeyEvent false
                 val r = handler.handle(
                     modeState, e.toKeyInput(),

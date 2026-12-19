@@ -83,6 +83,14 @@ private val namedKeys: Map<Key, String> = mapOf(
     Key.Apostrophe to "'",
     Key.Backslash to "\\",
     Key.Grave to "`",
+    Key.CtrlLeft to "ctrlleft",
+    Key.CtrlRight to "ctrlright",
+    Key.ShiftLeft to "shiftleft",
+    Key.ShiftRight to "shiftright",
+    Key.AltLeft to "altleft",
+    Key.AltRight to "altright",
+    Key.MetaLeft to "metaleft",
+    Key.MetaRight to "metaright",
 )
 
 private fun keyName(key: Key): String {
@@ -91,3 +99,10 @@ private fun keyName(key: Key): String {
     val tail = s.substringAfterLast(' ')
     return tail.lowercase()
 }
+
+/**
+ * On macOS a consumed Ctrl chord is still followed by a typed-character event
+ * (type Unknown, key code 0), which would insert e.g. a space after C-space and clear the
+ * mark. While Ctrl is held such an event is never text the user wants.
+ */
+fun isStrayControlChar(type: KeyEventType, ctrl: Boolean): Boolean = ctrl && type == KeyEventType.Unknown
