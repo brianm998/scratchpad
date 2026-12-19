@@ -40,7 +40,7 @@ class AttachmentsTest {
         val store = AttachmentStore(dir, db)
         val opener = FakeOpener()
         val state = AppState(
-            ProjectRepository(db), StatusRepository(db), items, FakeClipboard(), scope, store, opener,
+            ProjectRepository(db), StatusRepository(db), items, FakeClipboard(), scope, attachments = store, fileOpener = opener,
         )
         val item = items.create(ProjectRepository(db).create("Alpha").id)
         val sources = listOf("a.txt", "b.png").map {

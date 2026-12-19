@@ -23,7 +23,7 @@ fun main() = application {
         AppState(
             ProjectRepository(db), StatusRepository(db), ItemRepository(db), AwtClipboardService(),
             CoroutineScope(SupervisorJob() + Dispatchers.Default),
-            AttachmentStore(dir, db), DesktopFileOpener(),
+            attachments = AttachmentStore(dir, db), fileOpener = DesktopFileOpener(),
         )
     }
     Window(onCloseRequest = { state.flushEdits(); exitApplication() }, title = AppInfo.name) {
