@@ -78,6 +78,9 @@ interface KeyHandler {
         field: FieldKind,
         clipboard: ClipboardPort,
     ): KeyResult
+
+    /** Called when the field's text changed without the handler producing it (normal typing). */
+    fun onTextChanged(state: ModeState, old: EditorText, new: EditorText): ModeState = state
 }
 
 /** Platform native: the text field behaves as usual, nothing is consumed. */

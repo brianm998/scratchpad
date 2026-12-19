@@ -30,6 +30,8 @@ class FakeClipboard : ClipboardService {
     override fun setText(text: String) {
         copied = text
     }
+
+    override fun getText(): String? = copied
 }
 
 @OptIn(ExperimentalTestApi::class)
