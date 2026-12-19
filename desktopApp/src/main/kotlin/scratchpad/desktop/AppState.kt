@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import scratchpad.desktop.platform.AwtSaveDialog
 import scratchpad.desktop.platform.ClipboardService
-<<<<<<< HEAD
 import scratchpad.desktop.platform.FileOpener
 import scratchpad.desktop.platform.NoOpFileOpener
 import scratchpad.shared.attach.Attachment
@@ -16,12 +15,10 @@ import scratchpad.shared.attach.AttachmentStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import java.io.File
-=======
 import scratchpad.desktop.platform.DesktopMailLauncher
 import scratchpad.desktop.platform.MailLauncher
 import scratchpad.desktop.platform.SaveDialog
 import scratchpad.shared.share.ShareFormatter
->>>>>>> origin/main
 import scratchpad.shared.copy.CopyFormatter
 import scratchpad.shared.model.ItemFilter
 import scratchpad.shared.model.ProjectItems as ProjectItemsGroup
@@ -54,13 +51,10 @@ class AppState(
     private val itemRepo: ItemRepository,
     private val clipboard: ClipboardService,
     private val scope: CoroutineScope,
-<<<<<<< HEAD
-    private val attachments: AttachmentStore? = null,
-    private val fileOpener: FileOpener = NoOpFileOpener,
-=======
     private val mailLauncher: MailLauncher = DesktopMailLauncher(),
     private val saveDialog: SaveDialog = AwtSaveDialog(),
->>>>>>> origin/main
+    private val attachments: AttachmentStore? = null,
+    private val fileOpener: FileOpener = NoOpFileOpener,
 ) {
     private val _projects = MutableStateFlow(projectRepo.list())
     val projects: StateFlow<List<ProjectSummary>> = _projects.asStateFlow()
