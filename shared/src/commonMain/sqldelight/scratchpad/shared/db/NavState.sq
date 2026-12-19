@@ -1,0 +1,14 @@
+selectNavEntries:
+SELECT position, entry_json FROM nav_entry ORDER BY position;
+
+selectNavPosition:
+SELECT current_position FROM nav_state WHERE id = 1;
+
+deleteNavEntries:
+DELETE FROM nav_entry;
+
+insertNavEntry:
+INSERT INTO nav_entry(position, entry_json) VALUES (?, ?);
+
+upsertNavPosition:
+INSERT OR REPLACE INTO nav_state(id, current_position) VALUES (1, ?);
