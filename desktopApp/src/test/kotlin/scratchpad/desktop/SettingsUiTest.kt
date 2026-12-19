@@ -4,6 +4,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +53,7 @@ class SettingsUiTest {
         assertNotNull(statuses.list().firstOrNull { it.name == "review" })
 
         onNodeWithTag("status-rename-review").performClick()
-        onNodeWithTag("name-dialog-field").performTextInput("2")
+        onNodeWithTag("name-dialog-field").performTextReplacement("review2")
         onNodeWithTag("name-dialog-confirm").performClick()
         waitForIdle()
         assertNotNull(statuses.list().firstOrNull { it.name == "review2" })
