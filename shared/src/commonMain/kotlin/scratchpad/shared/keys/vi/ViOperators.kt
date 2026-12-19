@@ -177,4 +177,49 @@ object ViOperators {
         val cursor = if ('\n' in body) at else at + body.length - 1
         return ViEdit(nt, maxOf(cursor, 0))
     }
+
+    /** Visual `>` / `<`: shift the lines from [r]`.start` to [r]`.end` by four spaces (a leading tab counts as one level when outdenting). */
+    fun indent(t: String, r: ViRange, outdent: Boolean): ViEdit {
+        val ls = TextOps.lineStart(t, r.start)
+        val le = TextOps.lineEnd(t, r.end)
+        val out = t.substring(ls, le).split("\n").joinToString("\n") { line ->
+            when {
+                !outdent -> if (line.isEmpty()) line else "    $line"
+                line.startsWith("\t") -> line.substring(1)
+                else -> line.substring(minOf(4, line.takeWhile { it == ' ' }.length))
+            }
+        }
+        val nt = t.substring(0, ls) + out + t.substring(le)
+        return ViEdit(nt, ViMotions.firstNonBlank(nt, ls))
+    }
+
+    /** Visual `~` (toggle), `u` (lower) and `U` (upper) over [r]. */
+    fun caseChange(t: String, r: ViRange, mode: Char): ViEdit {
+        val s = if (r.linewise) TextOps.lineStart(t, r.start) else r.start
+        val e = if (r.linewise) TextOps.lineEnd(t, r.end) else r.end
+        val body = t.substring(s, e).map {
+            when (mode) {
+                'u' -> it.lowercaseChar()
+                'U' -> it.uppercaseChar()
+                else -> if (it.isUpperCase()) it.lowercaseChar() else it.uppercaseChar()
+            }
+        }.joinToString("")
+        val nt = t.substring(0, s) + body + t.substring(e)
+        return ViEdit(nt, ViMotions.clamp(nt, s))
+    }
+
+    /** Visual `p`: replace [r] with [reg]; the replaced text becomes the register. */
+    fun replaceSelection(t: String, r: ViRange, reg: ViRegister): ViEdit {
+        if (r.linewise) {
+            val ls = TextOps.lineStart(t, r.start)
+            val le = TextOps.lineEnd(t, r.end)
+            val nt = t.substring(0, ls) + reg.text.removeSuffix("\n") + t.substring(le)
+            return ViEdit(nt, ViMotions.firstNonBlank(nt, ls), register = ViRegister(t.substring(ls, le) + "\n", true))
+        }
+        val repl = if (reg.linewise) "\n" + reg.text else reg.text
+        val nt = t.substring(0, r.start) + repl + t.substring(r.end)
+        val cursor = if ('\n' in repl) r.start + (if (reg.linewise) 1 else 0) else r.start + repl.length - 1
+        val old = if (r.end > r.start) ViRegister(t.substring(r.start, r.end), false) else null
+        return ViEdit(nt, ViMotions.clamp(nt, maxOf(cursor, r.start)), register = old)
+    }
 }

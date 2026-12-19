@@ -156,6 +156,29 @@ class ModalFieldTest {
     }
 
     @Test
+    fun viIndicatorShowsVisualModes() = runComposeUiTest {
+        val f = Fixture(KeyHandlerFactory::create)
+        val p = f.projects.create("Alpha")
+        val item = f.items.create(p.id, "title", "one\ntwo")
+        setContent { App(f.state) }
+        f.state.clickProject(p.id, toggle = false, range = false)
+        waitForIdle()
+        f.state.setEditingMode(EditingMode.VI)
+        f.state.openItem(item.id)
+        waitForIdle()
+
+        onNodeWithTag("edit-body").performClick()
+        waitForIdle()
+        onNodeWithTag("edit-body").performKeyInput { pressKey(Key.V) }
+        waitForIdle()
+        onNodeWithTag("mode-indicator-body").assertTextEquals("-- VISUAL --")
+        onNodeWithTag("edit-body").performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        onNodeWithTag("mode-indicator-body").assertTextEquals("-- NORMAL --")
+        f.scope.cancel()
+    }
+
+    @Test
     fun newItemsOpenInInsertMode() = runComposeUiTest {
         val f = Fixture(KeyHandlerFactory::create)
         val p = f.projects.create("Alpha")
