@@ -1,0 +1,51 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+
+plugins {
+    alias(libs.plugins.kotlinJvm)
+    alias(libs.plugins.composeMultiplatform)
+    alias(libs.plugins.composeCompiler)
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+dependencies {
+    implementation(project(":shared"))
+    implementation(compose.desktop.currentOs)
+    implementation(compose.material3)
+    implementation(libs.kotlinx.coroutines.swing)
+
+    testImplementation(kotlin("test"))
+    @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+    testImplementation(compose.uiTest)
+}
+
+compose.desktop {
+    application {
+        mainClass = "scratchpad.desktop.MainKt"
+        nativeDistributions {
+            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
+            packageName = "ScratchPad"
+            packageVersion = providers.gradleProperty("scratchpad.version").get()
+            description = "A scratchpad for notes, with attachments and editing modes"
+            vendor = "ScratchPad"
+            modules("java.sql", "jdk.unsupported")
+
+            macOS {
+                bundleID = "io.github.brianm998.scratchpad"
+                iconFile.set(project.file("icons/icon.icns"))
+            }
+            windows {
+                menu = true
+                shortcut = true
+                upgradeUuid = "6b1f0c52-3d1e-4f0a-9a57-5c0d7e8b2a41"
+                iconFile.set(project.file("icons/icon.ico"))
+            }
+            linux {
+                menuGroup = "Office"
+                iconFile.set(project.file("icons/icon.png"))
+            }
+        }
+    }
+}
