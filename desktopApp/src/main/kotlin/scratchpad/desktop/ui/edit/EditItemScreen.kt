@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 import scratchpad.desktop.AppState
 import scratchpad.desktop.ui.CompleteButton
 import scratchpad.desktop.ui.CopyButton
+import scratchpad.desktop.ui.ShareButton
 
 @Composable
 fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
@@ -82,6 +83,11 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
                 StatusPicker(statuses, state.statusId, state::selectStatus) { newStatus = true }
                 PriorityPicker(state.priority, state::selectPriority)
                 CopyButton(onCopy = { state.flush(); app.copyItem(itemId) }, tag = "edit-copy")
+                ShareButton(
+                    onEmail = { state.flush(); app.emailItem(itemId) },
+                    onSaveMarkdown = { state.flush(); app.saveItemAsMarkdown(itemId) },
+                    tag = "edit-share",
+                )
                 CompleteButton(
                     onComplete = {
                         val previous = state.complete()

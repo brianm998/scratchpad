@@ -75,6 +75,8 @@ fun ItemList(state: AppState, modifier: Modifier = Modifier) {
                     onOpen = { state.openItem(row.item.id) },
                     onCopy = { state.copyItem(row.item.id) },
                     onComplete = { state.completeItem(row.item.id) },
+                    onEmail = { state.emailItem(row.item.id) },
+                    onSaveMarkdown = { state.saveItemAsMarkdown(row.item.id) },
                 )
             }
         }

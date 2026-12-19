@@ -36,7 +36,7 @@ class NavigationUiTest {
         val projects = ProjectRepository(db)
         val items = ItemRepository(db)
         val statuses = StatusRepository(db)
-        fun newState() = AppState(projects, statuses, items, FakeClipboard(), scope, NavStateRepository(db))
+        fun newState() = AppState(projects, statuses, items, FakeClipboard(), scope, navRepo = NavStateRepository(db))
         val state = newState()
     }
 

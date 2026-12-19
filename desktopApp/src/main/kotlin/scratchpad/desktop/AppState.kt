@@ -6,7 +6,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import scratchpad.desktop.platform.AwtSaveDialog
 import scratchpad.desktop.platform.ClipboardService
+import scratchpad.desktop.platform.DesktopMailLauncher
+import scratchpad.desktop.platform.MailLauncher
+import scratchpad.desktop.platform.SaveDialog
+import scratchpad.shared.share.ShareFormatter
 import scratchpad.shared.copy.CopyFormatter
 import scratchpad.shared.model.ItemFilter
 import scratchpad.shared.model.ProjectItems as ProjectItemsGroup
@@ -46,6 +51,8 @@ class AppState(
     private val itemRepo: ItemRepository,
     private val clipboard: ClipboardService,
     private val scope: CoroutineScope,
+    private val mailLauncher: MailLauncher = DesktopMailLauncher(),
+    private val saveDialog: SaveDialog = AwtSaveDialog(),
     private val navRepo: NavStateRepository? = null,
 ) {
     private val _projects = MutableStateFlow(projectRepo.list())
@@ -288,6 +295,21 @@ class AppState(
     fun copyItem(id: Long) {
         val item = itemRepo.get(id) ?: return
         clipboard.setText(CopyFormatter.format(item.title, item.body, itemRepo.attachmentNames(id)))
+    }
+
+    /** Opens the default mail client with the item's title as subject and its copy text as body. */
+    fun emailItem(id: Long) {
+        val item = itemRepo.get(id) ?: return
+        val text = CopyFormatter.format(item.title, item.body, itemRepo.attachmentNames(id))
+        mailLauncher.mail(java.net.URI(ShareFormatter.mailtoUri(item.title, text)))
+    }
+
+    /** Asks for a file and writes the item's Markdown (the Copy text) to it as UTF-8. */
+    fun saveItemAsMarkdown(id: Long) {
+        val item = itemRepo.get(id) ?: return
+        val file = saveDialog.chooseFile(ShareFormatter.markdownFileName(item.title)) ?: return
+        val text = CopyFormatter.format(item.title, item.body, itemRepo.attachmentNames(id))
+        file.writeText(text, Charsets.UTF_8)
     }
 
     fun completeItem(id: Long) {

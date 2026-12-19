@@ -20,7 +20,7 @@ fun main() = application {
         val db = DatabaseFactory.open(DataDirectory().ensureCreated())
         AppState(
             ProjectRepository(db), StatusRepository(db), ItemRepository(db), AwtClipboardService(),
-            CoroutineScope(SupervisorJob() + Dispatchers.Default), NavStateRepository(db),
+            CoroutineScope(SupervisorJob() + Dispatchers.Default), navRepo = NavStateRepository(db),
         )
     }
     Window(onCloseRequest = { state.flushEdits(); exitApplication() }, title = AppInfo.name) {
