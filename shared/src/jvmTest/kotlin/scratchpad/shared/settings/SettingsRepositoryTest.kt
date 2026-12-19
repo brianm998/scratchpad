@@ -11,10 +11,10 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class SettingsRepositoryTest {
-    private fun <T> withDb(block: (scratchpad.shared.db.ScratchPadDatabase) -> T): T {
+    private fun withDb(block: (scratchpad.shared.db.ScratchPadDatabase) -> Unit) {
         val tmp = kotlin.io.path.createTempDirectory("sp").toFile()
         try {
-            return block(DatabaseFactory.open(tmp))
+            block(DatabaseFactory.open(tmp))
         } finally { tmp.deleteRecursively() }
     }
 
