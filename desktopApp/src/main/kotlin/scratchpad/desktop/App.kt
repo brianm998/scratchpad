@@ -38,6 +38,7 @@ import scratchpad.desktop.ui.ItemList
 import scratchpad.desktop.ui.edit.EditItemScreen
 import scratchpad.desktop.ui.ProjectPane
 import scratchpad.desktop.ui.TopBar
+import scratchpad.desktop.ui.settings.SettingsScreen
 
 
 @Composable
@@ -82,6 +83,7 @@ private fun MainPane(state: AppState, modifier: Modifier) {
         when (val sc = screen) {
             Screen.ProjectItems -> ItemList(state, modifier)
             is Screen.ItemEdit -> EditItemScreen(state, sc.itemId, modifier)
+            Screen.Settings -> SettingsScreen(state, modifier)
         }
     }
 }

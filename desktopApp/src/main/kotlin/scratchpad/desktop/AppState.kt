@@ -34,6 +34,8 @@ import scratchpad.shared.model.RepositoryException
 import scratchpad.shared.model.Status
 import scratchpad.shared.repo.ProjectRepository
 import scratchpad.shared.repo.StatusRepository
+import scratchpad.shared.settings.EditingMode
+import scratchpad.shared.settings.SettingsRepository
 import scratchpad.desktop.ui.edit.EditItemState
 import scratchpad.desktop.ui.edit.EditField
 import scratchpad.shared.nav.FocusedField
@@ -49,6 +51,9 @@ sealed interface Screen {
 
     /** Edit view of one item. */
     data class ItemEdit(val itemId: Long) : Screen
+
+    /** Settings view. */
+    data object Settings : Screen
 }
 
 /** UI-independent application state; all mutation goes through its methods. */
@@ -63,7 +68,21 @@ class AppState(
     private val attachments: AttachmentStore? = null,
     private val fileOpener: FileOpener = NoOpFileOpener,
     private val navRepo: NavStateRepository? = null,
+    private val settingsRepo: SettingsRepository? = null,
+    /** Shown in the settings view; null when unknown. */
+    val dataDir: File? = null,
 ) {
+    private val _editingMode = MutableStateFlow(settingsRepo?.editingMode() ?: EditingMode.NATIVE)
+
+    /** The chosen editing mode; text fields read this and switch immediately. */
+    val editingMode: StateFlow<EditingMode> = _editingMode.asStateFlow()
+
+    fun setEditingMode(mode: EditingMode) {
+        settingsRepo?.setEditingMode(mode)
+        _editingMode.value = mode
+    }
+
+
     private val _projects = MutableStateFlow(projectRepo.list())
     val projects: StateFlow<List<ProjectSummary>> = _projects.asStateFlow()
 
@@ -127,6 +146,7 @@ class AppState(
         screen = when (screen) {
             Screen.ProjectItems -> NavScreen.LIST
             is Screen.ItemEdit -> NavScreen.EDIT
+            Screen.Settings -> NavScreen.SETTINGS
         },
         projectIds = _selection.value.ids.sorted(),
         itemId = (screen as? Screen.ItemEdit)?.itemId,
@@ -198,7 +218,8 @@ class AppState(
         _screen.value = when (e.screen) {
             NavScreen.EDIT -> e.itemId?.let { Screen.ItemEdit(it) } ?: Screen.ProjectItems
             // Hook: the search UI task renders NavScreen.SEARCH (entry.search); until then it shows the list.
-            NavScreen.LIST, NavScreen.SEARCH, NavScreen.SETTINGS -> Screen.ProjectItems
+            NavScreen.SETTINGS -> Screen.Settings
+            NavScreen.LIST, NavScreen.SEARCH -> Screen.ProjectItems
         }
     }
 
@@ -262,6 +283,35 @@ class AppState(
             }
 
     fun openItem(id: Long) = push(Screen.ItemEdit(id))
+
+    fun openSettings() = push(Screen.Settings)
+
+    /** Opens the data folder with the system file manager. */
+    fun openDataFolder() {
+        dataDir?.let { fileOpener.open(it) }
+    }
+
+    /** Number of items in a status. */
+    fun statusUsage(id: Long): Long = statusRepo.usageCount(id)
+
+    /** Runs a status change; returns an error message, or null on success. */
+    private fun statusChange(block: () -> Unit): String? = try {
+        block()
+        _statuses.value = statusRepo.list()
+        null
+    } catch (e: RepositoryException) {
+        e.message
+    }
+
+    fun addStatus(name: String): String? = statusChange { statusRepo.add(name) }
+
+    fun renameStatus(id: Long, name: String): String? = statusChange { statusRepo.rename(id, name) }
+
+    /** Deletes a status, moving its items to [moveItemsTo] when it is in use. */
+    fun deleteStatus(id: Long, moveItemsTo: Long?): String? = statusChange {
+        statusRepo.delete(id, moveItemsTo)
+        _filter.update { it.copy(statusIds = it.statusIds - id) }
+    }
 
     fun showList() = push(Screen.ProjectItems)
 

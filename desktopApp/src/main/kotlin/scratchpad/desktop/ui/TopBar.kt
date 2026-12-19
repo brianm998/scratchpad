@@ -45,7 +45,6 @@ fun TopBar(state: AppState) {
             "priority-filter",
         )
         Spacer(Modifier.weight(1f))
-        // Settings arrive with Milestone 2.
-        TextButton(onClick = {}) { Text("⚙") }
+        TextButton(onClick = state::openSettings, modifier = Modifier.testTag("settings-button")) { Text("⚙") }
     }
 }
