@@ -469,8 +469,15 @@ class AppState(
 
     /** Creates an empty item in [projectId] and opens it. */
     fun newItem(projectId: Long) {
-        openItem(itemRepo.create(projectId).id)
+        val id = itemRepo.create(projectId).id
+        synchronized(newItemIds) { newItemIds += id }
+        openItem(id)
     }
+
+    private val newItemIds = mutableSetOf<Long>()
+
+    /** True for an item created in this session; vi mode opens it in Insert mode. */
+    fun isNewItem(id: Long): Boolean = synchronized(newItemIds) { id in newItemIds }
 
     /** Creates an item in the first selected project (in list order); no-op without a selection. */
     fun newItemInFirstSelected() {
