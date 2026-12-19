@@ -29,7 +29,7 @@ class AttachmentStore(
         val name = source.name
         val id = db.transactionWithResult {
             q.insertAttachment(itemId, name, "", detectMime(source), source.length(), clock.nowMillis())
-            q.lastInsertRowId().executeAsOne()
+            q.selectLastAttachmentId().executeAsOne()
         }
         val relative = "attachments/$itemId/$id-${FileNames.sanitize(name)}"
         val target = File(dataDir, relative)
