@@ -12,6 +12,8 @@ import scratchpad.shared.attach.AttachmentStore
 import scratchpad.shared.data.DataDirectory
 import scratchpad.shared.data.DatabaseFactory
 import scratchpad.desktop.platform.AwtClipboardService
+import scratchpad.desktop.platform.DesktopFileOpener
+import scratchpad.shared.attach.AttachmentStore
 import scratchpad.shared.repo.ItemRepository
 import scratchpad.shared.repo.ProjectRepository
 import scratchpad.shared.repo.StatusRepository
@@ -26,6 +28,7 @@ fun main() = application {
             CoroutineScope(SupervisorJob() + Dispatchers.Default),
             nativeShare = NativeSharePicker.forCurrentOs(),
             attachmentPaths = { id -> store.listForItem(id).map { store.fileFor(it).absolutePath } },
+            attachments = store, fileOpener = DesktopFileOpener(),
         )
     }
     Window(onCloseRequest = { state.flushEdits(); exitApplication() }, title = AppInfo.name) {
