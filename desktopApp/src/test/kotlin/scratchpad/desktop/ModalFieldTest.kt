@@ -3,6 +3,9 @@ package scratchpad.desktop
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.toPixelMap
+import kotlin.test.assertTrue
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -151,6 +154,15 @@ class ModalFieldTest {
         waitForIdle()
         onNodeWithTag("edit-body").assertIsFocused()
         repeat(5) { ctrl(Key.F) }
+        waitForIdle()
+        val marked = onNodeWithTag("edit-body").captureToImage().toPixelMap()
+        ctrl(Key.G)
+        waitForIdle()
+        val plain = onNodeWithTag("edit-body").captureToImage().toPixelMap()
+        var differing = 0
+        for (x in 0 until marked.width) for (y in 0 until marked.height) if (marked[x, y] != plain[x, y]) differing++
+        assertTrue(differing > 100, "region highlight not drawn: $differing pixels differ")
+        ctrl(Key.A); ctrl(Key.Spacebar); repeat(5) { ctrl(Key.F) }
         waitForIdle()
         // The caret stays visible: the real selection is collapsed at point.
         assertEquals(5, f.state.editSource!!.body.selection.start)
