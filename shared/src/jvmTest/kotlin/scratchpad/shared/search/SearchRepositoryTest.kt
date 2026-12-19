@@ -135,4 +135,28 @@ class SearchRepositoryTest {
         assertEquals(listOf("Apple.png"), r.matchingAttachmentNames)
         assertTrue(r.snippet.contains("apple") && !r.snippet.contains("\n"))
     }
+
+    @Test fun dbgAttachmentRowGone() = env {
+        val id = item("apple")
+        val att = attach(id, "banana.txt")
+        db.attachmentQueries.deleteAttachment(att)
+        assertEquals(0, db.attachmentQueries.selectAttachmentsForItem(id).executeAsList().size)
+    }
+
+    @Test fun dbgDeleteByListedId() = env {
+        val id = item("apple")
+        attach(id, "banana.txt")
+        val real = db.attachmentQueries.selectAttachmentsForItem(id).executeAsOne().id
+        db.attachmentQueries.deleteAttachment(real)
+        assertEquals(emptyList(), find("banana"))
+    }
+
+    @Test fun dbgSecondAttachmentRemains() = env {
+        val id = item("apple")
+        val a1 = attach(id, "banana.txt")
+        attach(id, "cherry.txt")
+        db.attachmentQueries.deleteAttachment(a1)
+        assertEquals(listOf(id), find("cherry"))
+        assertEquals(emptyList(), find("banana"))
+    }
 }
