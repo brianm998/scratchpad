@@ -19,9 +19,9 @@ import scratchpad.shared.repo.StatusRepository
 
 fun main() = application {
     val state = remember {
-        val dataDir = DataDirectory().ensureCreated()
-        val db = DatabaseFactory.open(dataDir)
-        val store = AttachmentStore(dataDir, db)
+        val dir = DataDirectory().ensureCreated()
+        val db = DatabaseFactory.open(dir)
+        val store = AttachmentStore(dir, db)
         AppState(
             ProjectRepository(db), StatusRepository(db), ItemRepository(db), AwtClipboardService(),
             CoroutineScope(SupervisorJob() + Dispatchers.Default),
