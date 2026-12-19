@@ -18,7 +18,11 @@ END;
 
 CREATE TRIGGER item_fts_update AFTER UPDATE OF title, body ON item
 BEGIN
-    UPDATE item_fts SET title = new.title, body = new.body WHERE item_id = new.id;
+    DELETE FROM item_fts WHERE item_id = old.id;
+    INSERT INTO item_fts (rowid, item_id, title, body, attachment_names)
+    SELECT i.id, i.id, i.title, i.body,
+           COALESCE((SELECT group_concat(a.original_name, ' ') FROM attachment a WHERE a.item_id = i.id), '')
+    FROM item i WHERE i.id = new.id;
 END;
 
 CREATE TRIGGER item_fts_delete AFTER DELETE ON item
@@ -28,14 +32,18 @@ END;
 
 CREATE TRIGGER item_fts_attachment_insert AFTER INSERT ON attachment
 BEGIN
-    UPDATE item_fts
-    SET attachment_names = COALESCE((SELECT group_concat(a.original_name, ' ') FROM attachment a WHERE a.item_id = new.item_id), '')
-    WHERE item_id = new.item_id;
+    DELETE FROM item_fts WHERE item_id = new.item_id;
+    INSERT INTO item_fts (rowid, item_id, title, body, attachment_names)
+    SELECT i.id, i.id, i.title, i.body,
+           COALESCE((SELECT group_concat(a.original_name, ' ') FROM attachment a WHERE a.item_id = i.id), '')
+    FROM item i WHERE i.id = new.item_id;
 END;
 
 CREATE TRIGGER item_fts_attachment_delete AFTER DELETE ON attachment
 BEGIN
-    UPDATE item_fts
-    SET attachment_names = COALESCE((SELECT group_concat(a.original_name, ' ') FROM attachment a WHERE a.item_id = old.item_id), '')
-    WHERE item_id = old.item_id;
+    DELETE FROM item_fts WHERE item_id = old.item_id;
+    INSERT INTO item_fts (rowid, item_id, title, body, attachment_names)
+    SELECT i.id, i.id, i.title, i.body,
+           COALESCE((SELECT group_concat(a.original_name, ' ') FROM attachment a WHERE a.item_id = i.id), '')
+    FROM item i WHERE i.id = old.item_id;
 END;
