@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.flowOf
 import java.io.File
 import scratchpad.desktop.platform.DesktopMailLauncher
 import scratchpad.desktop.platform.MailLauncher
+import scratchpad.desktop.platform.NativeSharePicker
+import scratchpad.desktop.platform.ShareAnchor
 import scratchpad.desktop.platform.SaveDialog
 import scratchpad.shared.share.ShareFormatter
 import scratchpad.shared.copy.CopyFormatter
@@ -72,6 +74,10 @@ class AppState(
     private val scope: CoroutineScope,
     private val mailLauncher: MailLauncher = DesktopMailLauncher(),
     private val saveDialog: SaveDialog = AwtSaveDialog(),
+    /** The native share sheet, or null where the platform has none (hides "More…"). */
+    val nativeShare: NativeSharePicker? = null,
+    /** Absolute paths of the stored attachment files of an item. */
+    private val attachmentPaths: (Long) -> List<String> = { emptyList() },
     private val attachments: AttachmentStore? = null,
     private val fileOpener: FileOpener = NoOpFileOpener,
     private val navRepo: NavStateRepository? = null,
@@ -473,6 +479,14 @@ class AppState(
         val item = itemRepo.get(id) ?: return
         val text = CopyFormatter.format(item.title, item.body, itemRepo.attachmentNames(id))
         mailLauncher.mail(java.net.URI(ShareFormatter.mailtoUri(item.title, text)))
+    }
+
+    /** Opens the native share sheet with the item's copy text and attachment files. */
+    fun shareItemNatively(id: Long, anchor: ShareAnchor?) {
+        val picker = nativeShare ?: return
+        val item = itemRepo.get(id) ?: return
+        val text = CopyFormatter.format(item.title, item.body, itemRepo.attachmentNames(id))
+        picker.show(text, attachmentPaths(id), anchor)
     }
 
     /** Asks for a file and writes the item's Markdown (the Copy text) to it as UTF-8. */

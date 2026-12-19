@@ -9,7 +9,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import scratchpad.desktop.platform.MailLauncher
+import scratchpad.desktop.platform.NativeSharePicker
 import scratchpad.desktop.platform.SaveDialog
+import scratchpad.desktop.platform.ShareAnchor
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithTag
 import scratchpad.shared.copy.CopyFormatter
 import scratchpad.shared.data.DatabaseFactory
 import scratchpad.shared.repo.ItemRepository
@@ -33,16 +37,24 @@ private class FakeSave(val target: File?) : SaveDialog {
     override fun chooseFile(suggestedName: String): File? { suggested = suggestedName; return target }
 }
 
+private class FakePicker : NativeSharePicker {
+    var text: String? = null
+    var paths: List<String>? = null
+    override fun show(text: String, attachmentPaths: List<String>, anchor: ShareAnchor?) {
+        this.text = text; paths = attachmentPaths
+    }
+}
+
 @OptIn(ExperimentalTestApi::class)
 class ShareTest {
-    private class Fixture(target: File?) {
+    private class Fixture(target: File?, val picker: NativeSharePicker? = null) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val mail = FakeMail()
         val save = FakeSave(target)
         val db = DatabaseFactory.open(Files.createTempDirectory("scratchpad-test").toFile())
         val projects = ProjectRepository(db)
         val items = ItemRepository(db)
-        val state = AppState(projects, StatusRepository(db), items, FakeClipboard(), scope, mail, save)
+        val state = AppState(projects, StatusRepository(db), items, FakeClipboard(), scope, mail, save, picker, { listOf("/tmp/a.png") })
         val project = projects.create("Alpha")
         val item = items.create(project.id, "Plan & more").also { items.update(it.id, "Plan & more", "Body é", project.id, it.statusId, it.priority) }
         val text = CopyFormatter.format("Plan & more", "Body é", emptyList())
@@ -97,6 +109,31 @@ class ShareTest {
         val f = Fixture(null)
         f.state.saveItemAsMarkdown(f.item.id)
         assertNull(f.mail.uri)
+        f.scope.cancel()
+    }
+
+    @Test
+    fun moreEntryAbsentWithoutNativePicker() = runComposeUiTest {
+        val f = Fixture(null)
+        setContent { App(f.state) }
+        f.state.clickProject(f.project.id, toggle = false, range = false)
+        waitForIdle()
+        onNodeWithTag("share-${f.item.id}").performClick()
+        onAllNodesWithTag("share-${f.item.id}-more").assertCountEquals(0)
+        f.scope.cancel()
+    }
+
+    @Test
+    fun moreEntryPassesTextAndAttachments() = runComposeUiTest {
+        val picker = FakePicker()
+        val f = Fixture(null, picker)
+        setContent { App(f.state) }
+        f.state.clickProject(f.project.id, toggle = false, range = false)
+        waitForIdle()
+        onNodeWithTag("share-${f.item.id}").performClick()
+        onNodeWithTag("share-${f.item.id}-more").performClick()
+        assertEquals(f.text, picker.text)
+        assertEquals(listOf("/tmp/a.png"), picker.paths)
         f.scope.cancel()
     }
 }
