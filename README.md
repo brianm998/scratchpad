@@ -34,3 +34,14 @@ attachments) instead of the platform default.
 | macOS   | `~/Library/Application Support/ScratchPad/` |
 | Windows | `%APPDATA%\ScratchPad\`                     |
 | Linux   | `$XDG_DATA_HOME/scratchpad/` (`~/.local/share/scratchpad/`) |
+
+## Shortcuts
+
+These work in every editing mode (native, emacs, vi) and never reach the mode:
+
+| Action                | macOS     | Windows / Linux |
+|-----------------------|-----------|-----------------|
+| Back / forward        | Cmd-[ / Cmd-] | Alt-Left / Alt-Right |
+| Search                | Cmd-F     | Ctrl-F          |
+| New item              | Cmd-N     | Ctrl-N          |
+| Copy the open item    | Cmd-Shift-C | Ctrl-Shift-C  |

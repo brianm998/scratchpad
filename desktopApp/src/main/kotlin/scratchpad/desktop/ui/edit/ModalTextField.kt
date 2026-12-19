@@ -58,6 +58,7 @@ fun ModalTextField(
 ) {
     var modeState by remember(handler) { mutableStateOf(handler.initialState(field, isNewItem)) }
     val highlight = LocalTextSelectionColors.current.backgroundColor
+    val mac = scratchpad.desktop.platform.LocalMac.current
     var focused by remember { mutableStateOf(false) }
     Column(containerModifier) {
         TextField(
@@ -77,8 +78,8 @@ fun ModalTextField(
             placeholder = placeholder,
             modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.then(if (fillHeight) Modifier.weight(1f) else Modifier)
                 .onPreviewKeyEvent { e ->
-                if (!isAppShortcut(e) && isStrayControlChar(e.type, e.isCtrlPressed)) return@onPreviewKeyEvent true
-                if (e.type != KeyEventType.KeyDown || isAppShortcut(e)) return@onPreviewKeyEvent false
+                if (!isAppShortcut(e, mac) && isStrayControlChar(e.type, e.isCtrlPressed)) return@onPreviewKeyEvent true
+                if (e.type != KeyEventType.KeyDown || isAppShortcut(e, mac)) return@onPreviewKeyEvent false
                 val r = handler.handle(
                     modeState, e.toKeyInput(),
                     EditorText(value.text, value.selection.start, value.selection.end), field, clipboard,
