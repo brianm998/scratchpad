@@ -16,6 +16,7 @@ import scratchpad.shared.attach.AttachmentStore
 import scratchpad.shared.repo.ItemRepository
 import scratchpad.shared.repo.ProjectRepository
 import scratchpad.shared.repo.StatusRepository
+import scratchpad.shared.settings.SettingsRepository
 
 fun main() = application {
     val state = remember {
@@ -26,6 +27,7 @@ fun main() = application {
             CoroutineScope(SupervisorJob() + Dispatchers.Default),
             attachments = AttachmentStore(dir, db), fileOpener = DesktopFileOpener(),
             navRepo = NavStateRepository(db),
+            settingsRepo = SettingsRepository(db), dataDir = dir,
         )
     }
     Window(onCloseRequest = { state.flushEdits(); exitApplication() }, title = AppInfo.name) {

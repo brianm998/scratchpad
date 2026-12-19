@@ -1,0 +1,69 @@
+package scratchpad.shared.settings
+
+import scratchpad.shared.data.DatabaseFactory
+import scratchpad.shared.model.RepositoryException
+import scratchpad.shared.repo.ItemRepository
+import scratchpad.shared.repo.ProjectRepository
+import scratchpad.shared.repo.StatusRepository
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+
+class SettingsRepositoryTest {
+    private fun <T> withDb(block: (scratchpad.shared.db.ScratchPadDatabase) -> T): T {
+        val tmp = kotlin.io.path.createTempDirectory("sp").toFile()
+        try {
+            return block(DatabaseFactory.open(tmp))
+        } finally { tmp.deleteRecursively() }
+    }
+
+    @Test fun modeDefaultsToNativeAndPersists() {
+        val tmp = kotlin.io.path.createTempDirectory("sp").toFile()
+        try {
+            val db = DatabaseFactory.open(tmp)
+            assertEquals(EditingMode.NATIVE, SettingsRepository(db).editingMode())
+            SettingsRepository(db).setEditingMode(EditingMode.VI)
+            assertEquals(EditingMode.VI, SettingsRepository(db).editingMode())
+            SettingsRepository(db).setEditingMode(EditingMode.EMACS)
+            assertEquals(EditingMode.EMACS, SettingsRepository(db).editingMode())
+        } finally { tmp.deleteRecursively() }
+    }
+
+    @Test fun builtInsCannotBeRenamedOrDeleted() = withDb { db ->
+        val repo = StatusRepository(db)
+        val done = repo.doneStatus()
+        assertFailsWith<RepositoryException.BuiltIn> { repo.rename(done.id, "finished") }
+        assertFailsWith<RepositoryException.BuiltIn> { repo.delete(done.id) }
+        assertEquals("done", repo.get(done.id)!!.name)
+    }
+
+    @Test fun renameAndDuplicateNames() = withDb { db ->
+        val repo = StatusRepository(db)
+        val a = repo.add("review")
+        repo.add("blocked")
+        assertEquals("waiting", repo.rename(a.id, " waiting ").name)
+        assertFailsWith<RepositoryException.DuplicateName> { repo.rename(a.id, "blocked") }
+        assertFailsWith<RepositoryException.DuplicateName> { repo.rename(a.id, "done") }
+        assertFailsWith<RepositoryException.DuplicateName> { repo.add("blocked") }
+        assertFailsWith<RepositoryException.BlankName> { repo.rename(a.id, " ") }
+    }
+
+    @Test fun deleteWithReassignmentMovesItems() = withDb { db ->
+        val repo = StatusRepository(db)
+        val items = ItemRepository(db)
+        val p = ProjectRepository(db).create("P")
+        val custom = repo.add("review")
+        val item = items.create(p.id)
+        items.update(item.id, "t", "", p.id, custom.id, item.priority)
+        assertEquals(1L, repo.usageCount(custom.id))
+        assertFailsWith<RepositoryException.InUse> { repo.delete(custom.id) }
+        val filed = repo.list().first { it.name == "filed" }
+        repo.delete(custom.id, filed.id)
+        assertNull(repo.get(custom.id))
+        assertEquals(filed.id, items.get(item.id)!!.statusId)
+        val unused = repo.add("tmp")
+        repo.delete(unused.id)
+        assertNull(repo.get(unused.id))
+    }
+}
