@@ -34,10 +34,10 @@ class SearchRepository(private val db: ScratchPadDatabase) {
                         .map { it.original_name }
                         .filter { n -> val l = n.lowercase(); words.any { l.contains(it) } }
                 }
-                val (_, ranges) = parseHighlights(r.title_marked)
+                val (_, ranges) = parseHighlights(r.title_marked ?: r.title)
                 Ranked(
                     index, r.project_id to r.project_name,
-                    SearchResult(item, ranges, r.body_snippet.replace(Regex("\\s+"), " ").trim(), names, r.attachment_count),
+                    SearchResult(item, ranges, (r.body_snippet ?: "").replace(Regex("\\s+"), " ").trim(), names, r.attachment_count),
                 )
             }
             results.groupBy { it.project }
