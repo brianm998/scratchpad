@@ -2,6 +2,7 @@ package scratchpad.desktop
 
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -147,6 +148,8 @@ class ModalFieldTest {
         fun ctrl(k: Key) = onNodeWithTag("edit-body").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(k) } }
         ctrl(Key.A)
         ctrl(Key.Spacebar)
+        waitForIdle()
+        onNodeWithTag("edit-body").assertIsFocused()
         repeat(5) { ctrl(Key.F) }
         waitForIdle()
         val sel = f.state.editSource!!.body.selection
