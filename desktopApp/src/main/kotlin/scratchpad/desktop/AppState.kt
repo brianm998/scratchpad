@@ -6,7 +6,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import scratchpad.desktop.platform.AwtSaveDialog
 import scratchpad.desktop.platform.ClipboardService
+import scratchpad.desktop.platform.DesktopMailLauncher
+import scratchpad.desktop.platform.MailLauncher
+import scratchpad.desktop.platform.SaveDialog
+import scratchpad.shared.share.ShareFormatter
 import scratchpad.shared.copy.CopyFormatter
 import scratchpad.shared.model.ItemFilter
 import scratchpad.shared.model.ProjectItems as ProjectItemsGroup
@@ -22,12 +27,13 @@ import scratchpad.shared.model.RepositoryException
 import scratchpad.shared.model.Status
 import scratchpad.shared.repo.ProjectRepository
 import scratchpad.shared.repo.StatusRepository
+import scratchpad.desktop.ui.edit.EditItemState
 
 sealed interface Screen {
     /** Grouped item list of the selected projects. */
     data object ProjectItems : Screen
 
-    /** Placeholder for the edit view (next task). */
+    /** Edit view of one item. */
     data class ItemEdit(val itemId: Long) : Screen
 }
 
@@ -37,7 +43,9 @@ class AppState(
     private val statusRepo: StatusRepository,
     private val itemRepo: ItemRepository,
     private val clipboard: ClipboardService,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
+    private val mailLauncher: MailLauncher = DesktopMailLauncher(),
+    private val saveDialog: SaveDialog = AwtSaveDialog(),
 ) {
     private val _projects = MutableStateFlow(projectRepo.list())
     val projects: StateFlow<List<ProjectSummary>> = _projects.asStateFlow()
@@ -107,6 +115,29 @@ class AppState(
         _screen.value = Screen.ProjectItems
     }
 
+    /** Returns from the edit view to the list. */
+    fun closeItem() = showList()
+
+    private val editStates = mutableSetOf<EditItemState>()
+
+    /** Opens the edit state of an item (null if it no longer exists); pair with [closeEditState]. */
+    fun openEditState(itemId: Long): EditItemState? =
+        EditItemState.open(itemRepo, statusRepo, projectRepo, itemId, scope)?.also {
+            synchronized(editStates) { editStates += it }
+        }
+
+    /** Flushes pending edits and forgets the state; call when leaving the edit view. */
+    fun closeEditState(state: EditItemState) {
+        state.flush()
+        synchronized(editStates) { editStates -= state }
+    }
+
+    /** Writes pending edits of open edit views; call on app close. */
+    fun flushEdits() {
+        val open = synchronized(editStates) { editStates.toList() }
+        open.forEach { it.flush() }
+    }
+
     /** Creates an empty item in [projectId] and opens it. */
     fun newItem(projectId: Long) {
         openItem(itemRepo.create(projectId).id)
@@ -121,6 +152,21 @@ class AppState(
     fun copyItem(id: Long) {
         val item = itemRepo.get(id) ?: return
         clipboard.setText(CopyFormatter.format(item.title, item.body, itemRepo.attachmentNames(id)))
+    }
+
+    /** Opens the default mail client with the item's title as subject and its copy text as body. */
+    fun emailItem(id: Long) {
+        val item = itemRepo.get(id) ?: return
+        val text = CopyFormatter.format(item.title, item.body, itemRepo.attachmentNames(id))
+        mailLauncher.mail(java.net.URI(ShareFormatter.mailtoUri(item.title, text)))
+    }
+
+    /** Asks for a file and writes the item's Markdown (the Copy text) to it as UTF-8. */
+    fun saveItemAsMarkdown(id: Long) {
+        val item = itemRepo.get(id) ?: return
+        val file = saveDialog.chooseFile(ShareFormatter.markdownFileName(item.title)) ?: return
+        val text = CopyFormatter.format(item.title, item.body, itemRepo.attachmentNames(id))
+        file.writeText(text, Charsets.UTF_8)
     }
 
     fun completeItem(id: Long) {

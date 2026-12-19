@@ -29,6 +29,8 @@ fun ItemRowView(
     onOpen: () -> Unit,
     onCopy: () -> Unit,
     onComplete: () -> Unit,
+    onEmail: () -> Unit,
+    onSaveMarkdown: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val item = row.item
@@ -52,6 +54,7 @@ fun ItemRowView(
             Text(row.attachmentCount.toString(), modifier = Modifier.padding(end = 8.dp).testTag("attachments-${item.id}"))
         }
         CopyButton(onCopy, tag = "copy-${item.id}")
+        ShareButton(onEmail, onSaveMarkdown, tag = "share-${item.id}")
         CompleteButton(onComplete, tag = "complete-${item.id}")
     }
 }

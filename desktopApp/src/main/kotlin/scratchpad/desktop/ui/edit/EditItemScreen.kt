@@ -1,0 +1,106 @@
+package scratchpad.desktop.ui.edit
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.TextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import scratchpad.desktop.AppState
+import scratchpad.desktop.ui.CompleteButton
+import scratchpad.desktop.ui.CopyButton
+import scratchpad.desktop.ui.ShareButton
+
+@Composable
+fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
+    val state = remember(itemId) { app.openEditState(itemId) }
+    if (state == null) {
+        LaunchedEffectBack(app)
+        return
+    }
+    DisposableEffect(state) { onDispose { app.closeEditState(state) } }
+
+    val projects by app.projects.collectAsState()
+    val statuses by app.statuses.collectAsState()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var newProject by remember { mutableStateOf(false) }
+    var newStatus by remember { mutableStateOf(false) }
+
+    Box(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextField(
+                    value = state.title,
+                    onValueChange = state::onTitleChange,
+                    singleLine = true,
+                    placeholder = { androidx.compose.material3.Text("Title") },
+                    modifier = Modifier.weight(1f).testTag("edit-title")
+                        .onFocusChanged { if (it.isFocused) state.focusedField = EditField.TITLE },
+                )
+                // Reserved for the attachment icons (attachments UI task).
+                Box(Modifier.testTag("attachment-slot"))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ProjectPicker(projects.map { it.project }, state.projectId, state::selectProject) { newProject = true }
+                StatusPicker(statuses, state.statusId, state::selectStatus) { newStatus = true }
+                PriorityPicker(state.priority, state::selectPriority)
+                CopyButton(onCopy = { state.flush(); app.copyItem(itemId) }, tag = "edit-copy")
+                ShareButton(
+                    onEmail = { state.flush(); app.emailItem(itemId) },
+                    onSaveMarkdown = { state.flush(); app.saveItemAsMarkdown(itemId) },
+                    tag = "edit-share",
+                )
+                CompleteButton(
+                    onComplete = {
+                        val previous = state.complete()
+                        scope.launch {
+                            val r = snackbar.showSnackbar("Completed", "Undo", duration = SnackbarDuration.Short)
+                            if (r == SnackbarResult.ActionPerformed) state.undoComplete(previous)
+                        }
+                    },
+                    tag = "edit-complete",
+                )
+            }
+            TextField(
+                value = state.body,
+                onValueChange = state::onBodyChange,
+                placeholder = { androidx.compose.material3.Text("Body") },
+                modifier = Modifier.fillMaxWidth().weight(1f).testTag("edit-body")
+                    .onFocusChanged { if (it.isFocused) state.focusedField = EditField.BODY },
+            )
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+    }
+    if (newProject) {
+        NewNameDialog("New project", state::createProjectAndAssign, { newProject = false }, "new-name")
+    }
+    if (newStatus) {
+        NewNameDialog("New status", state::createStatusAndAssign, { newStatus = false }, "new-name")
+    }
+}
+
+@Composable
+private fun LaunchedEffectBack(app: AppState) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { app.closeItem() }
+}
