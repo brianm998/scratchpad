@@ -56,6 +56,22 @@ class ItemListTest {
     private fun fixture() = Fixture(CoroutineScope(SupervisorJob() + Dispatchers.Default))
 
     @Test
+    fun deletingOnlyItemShowsEmptyState() = runComposeUiTest {
+        val f = fixture()
+        val a = f.projects.create("Alpha")
+        val only = f.items.create(a.id, "only")
+        f.state.clickProject(a.id, toggle = false, range = false)
+        setContent { App(f.state) }
+        waitUntil(timeoutMillis = 5000) { count("item-row-${only.id}") == 1 }
+
+        f.state.itemDeletion.request(only.id)
+        f.state.itemDeletion.confirm()
+        waitUntil(timeoutMillis = 5000) { count("empty-no-items") == 1 }
+        assertEquals(0, count("item-row-${only.id}"))
+        f.scope.cancel()
+    }
+
+    @Test
     fun groupsItemsByProjectInPriorityOrder() = runComposeUiTest {
         val f = fixture()
         val a = f.projects.create("Alpha")
