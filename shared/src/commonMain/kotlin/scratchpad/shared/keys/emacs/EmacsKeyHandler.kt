@@ -135,20 +135,6 @@ object EmacsKeyHandler : KeyHandler {
         fun select(anchor: Int, to: Int) =
             KeyResult(EditorText(s, to), keep.copy(mark = anchor), true)
 
-        fun paragraphStart(): Int {
-            var i = pos
-            while (i > 0 && s[i - 1] == '\n') i--
-            val j = s.lastIndexOf("\n\n", (i - 1).coerceAtLeast(0))
-            return if (i == 0 || j < 0) 0 else j + 2
-        }
-
-        fun paragraphEnd(): Int {
-            var i = pos
-            while (i < s.length && s[i] == '\n') i++
-            val j = s.indexOf("\n\n", i)
-            return if (j < 0) s.length else j
-        }
-
         fun transposeWords(): KeyResult {
             val e2 = TextOps.emacsWordForward(s, pos)
             val s2 = TextOps.emacsWordBackward(s, e2)
@@ -237,7 +223,9 @@ object EmacsKeyHandler : KeyHandler {
                 input.key == "w" -> copyRegion()
                 input.key == "y" -> yankPop()
                 input.key == "t" -> transposeWords()
-                input.key == "h" -> select(paragraphStart(), paragraphEnd())
+                input.key == "h" -> select(TextOps.paragraphStart(s, pos), TextOps.paragraphEnd(s, pos))
+                ch == '{' || (input.key == "[" && input.shift) -> move(TextOps.paragraphStart(s, pos))
+                ch == '}' || (input.key == "]" && input.shift) -> move(TextOps.paragraphEnd(s, pos))
                 ch == '@' || (input.key == "2" && input.shift) -> select(pos, TextOps.emacsWordForward(s, pos))
                 input.key == "z" -> KeyResult(text, keep.copy(prefix = 'z'), true)
                 else -> KeyResult(text, keep, false)

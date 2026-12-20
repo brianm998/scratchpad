@@ -73,6 +73,22 @@ object TextOps {
         return i
     }
 
+    /** Start of the paragraph containing [pos], or of the previous one when [pos] is on a blank line or at a start. */
+    fun paragraphStart(text: String, pos: Int): Int {
+        var i = pos
+        while (i > 0 && text[i - 1] == '\n') i--
+        val j = text.lastIndexOf("\n\n", (i - 1).coerceAtLeast(0))
+        return if (i == 0 || j < 0) 0 else j + 2
+    }
+
+    /** End of the paragraph containing [pos] (the blank line after it), or of the next one when already there. */
+    fun paragraphEnd(text: String, pos: Int): Int {
+        var i = pos
+        while (i < text.length && text[i] == '\n') i++
+        val j = text.indexOf("\n\n", i)
+        return if (j < 0) text.length else j
+    }
+
     private fun isEmacsWord(c: Char) = c.isLetterOrDigit()
 
     /** Emacs `M-f`: end of the next word. */
