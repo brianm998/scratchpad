@@ -33,7 +33,32 @@ class SettingsRepository(private val db: ScratchPadDatabase) {
         q.upsertSetting(KEY_DEFAULT_TRAILING_COMMENT, text)
     }
 
+    private fun parseSize(v: String?): Int =
+        v?.trim()?.toIntOrNull()?.let { FontSize.clamp(it) } ?: FontSize.DEFAULT
+
+    /** The font family name; empty means the platform default. */
+    fun fontFamily(): String = q.selectSetting(KEY_FONT_FAMILY).executeAsOneOrNull() ?: ""
+
+    fun setFontFamily(family: String) {
+        q.upsertSetting(KEY_FONT_FAMILY, family)
+    }
+
+    fun observeFontFamily(): Flow<String> =
+        q.selectSetting(KEY_FONT_FAMILY).asFlow().mapToOneOrNull(Dispatchers.Default).map { it ?: "" }
+
+    /** The body font size in sp, always within [FontSize.MIN]..[FontSize.MAX]. */
+    fun fontSize(): Int = parseSize(q.selectSetting(KEY_FONT_SIZE).executeAsOneOrNull())
+
+    fun setFontSize(size: Int) {
+        q.upsertSetting(KEY_FONT_SIZE, FontSize.clamp(size).toString())
+    }
+
+    fun observeFontSize(): Flow<Int> =
+        q.selectSetting(KEY_FONT_SIZE).asFlow().mapToOneOrNull(Dispatchers.Default).map { parseSize(it) }
+
     companion object {
+        const val KEY_FONT_FAMILY = "font_family"
+        const val KEY_FONT_SIZE = "font_size"
         const val KEY_DEFAULT_TRAILING_COMMENT = "default_trailing_comment"
 
         /** Used until the user changes it: asks for a plan to review, then mason tickets. */

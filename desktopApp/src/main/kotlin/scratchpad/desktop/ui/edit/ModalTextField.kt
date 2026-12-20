@@ -74,6 +74,8 @@ fun ModalTextField(
     val interaction = remember { MutableInteractionSource() }
     val mac = scratchpad.desktop.platform.LocalMac.current
     var focused by remember { mutableStateOf(false) }
+    val fieldFocus = scratchpad.desktop.platform.LocalTextFieldFocus.current
+    androidx.compose.runtime.DisposableEffect(fieldFocus) { onDispose { fieldFocus.focused = false } }
     CompositionLocalProvider(
         LocalTextSelectionColors provides TextSelectionColors(MaterialTheme.colorScheme.primary, REGION_COLOR),
     ) {
@@ -108,10 +110,11 @@ fun ModalTextField(
                     placeholder = placeholder,
                 )
             },
-            modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = TextFieldDefaults.MinHeight).onFocusChanged { focused = it.isFocused }.then(if (fillHeight) Modifier.weight(1f) else Modifier)
+            modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = TextFieldDefaults.MinHeight).onFocusChanged { focused = it.isFocused; fieldFocus.focused = it.isFocused }.then(if (fillHeight) Modifier.weight(1f) else Modifier)
                 .onPreviewKeyEvent { e ->
-                if (!isAppShortcut(e, mac) && isStrayControlChar(e.type, e.isCtrlPressed)) return@onPreviewKeyEvent true
-                if (e.type != KeyEventType.KeyDown || isAppShortcut(e, mac)) return@onPreviewKeyEvent false
+                val owns = fieldFocus.modeOwnsCtrl
+                if (!isAppShortcut(e, mac, owns) && isStrayControlChar(e.type, e.isCtrlPressed)) return@onPreviewKeyEvent true
+                if (e.type != KeyEventType.KeyDown || isAppShortcut(e, mac, owns)) return@onPreviewKeyEvent false
                 val r = handler.handle(
                     modeState, e.toKeyInput(),
                     EditorText(value.text, value.selection.start, value.selection.end, layout?.let(::LayoutLines)),

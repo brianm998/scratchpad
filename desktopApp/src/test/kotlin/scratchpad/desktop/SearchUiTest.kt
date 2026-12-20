@@ -104,6 +104,24 @@ class SearchUiTest {
     }
 
     @Test
+    fun deletingResultItemRemovesItFromResults() = runComposeUiTest {
+        val f = Fixture()
+        state0 = f.state
+        f.state.clickProject(f.alpha.id, false, false)
+        setContent { App(f.state) }
+        waitForIdle()
+        type("apple")
+        waitUntil(timeoutMillis = 5000) { exists("search-result-${f.a1.id}") }
+
+        f.state.itemDeletion.request(f.a1.id)
+        f.state.itemDeletion.confirm()
+        waitUntil(timeoutMillis = 5000) { !exists("search-result-${f.a1.id}") }
+        assertTrue(exists("search-result-${f.a2.id}"))
+        assertTrue(exists("search-result-${f.b1.id}"))
+        f.scope.cancel()
+    }
+
+    @Test
     fun attachmentNameSearchAndHasAttachments() = runComposeUiTest {
         val f = Fixture()
         state0 = f.state

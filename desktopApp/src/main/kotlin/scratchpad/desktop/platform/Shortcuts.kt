@@ -46,15 +46,34 @@ fun navShortcut(key: Key, down: Boolean, alt: Boolean, meta: Boolean, mac: Boole
     }
 }
 
+enum class AppChord { NEW_ITEM, FIND }
+
+/**
+ * New item / find: Cmd-N / Cmd-F on macOS; Ctrl-Shift-N / Ctrl-Shift-F on Windows and
+ * Linux in every mode, plus plain Ctrl-N / Ctrl-F unless [modeOwnsCtrlNF] (a text field
+ * with focus in emacs/vi mode, where those go to the mode).
+ */
+fun appChord(e: KeyEvent, mac: Boolean = isMac, modeOwnsCtrlNF: Boolean = false): AppChord? {
+    if (e.type != KeyEventType.KeyDown) return null
+    val chord = when (e.key) {
+        Key.N -> AppChord.NEW_ITEM
+        Key.F -> AppChord.FIND
+        else -> return null
+    }
+    if (mac) return if (e.isMetaPressed) chord else null
+    if (!e.isCtrlPressed) return null
+    return if (e.isShiftPressed || !modeOwnsCtrlNF) chord else null
+}
+
 /**
  * Shortcuts the app owns. They are handled at window level before any text field
- * and never reach a key handler: navigation, Cmd/Ctrl-N, Cmd/Ctrl-F, and on macOS
+ * and never reach a key handler: navigation, new item, find, copy, and on macOS
  * every Cmd chord (the native handler leaves those to the field itself).
  */
-fun isAppShortcut(e: KeyEvent, mac: Boolean = isMac): Boolean {
+fun isAppShortcut(e: KeyEvent, mac: Boolean = isMac, modeOwnsCtrlNF: Boolean = false): Boolean {
     if (navShortcut(e, mac) != null) return true
     if (mac) return e.isMetaPressed
-    return e.isCtrlPressed && (e.key == Key.N || e.key == Key.F || isCopyShortcut(e, mac))
+    return e.isCtrlPressed && (appChord(e, mac, modeOwnsCtrlNF) != null || isCopyShortcut(e, mac))
 }
 
 /** Maps a Compose key event to the platform-independent [scratchpad.shared.keys.KeyInput]. */

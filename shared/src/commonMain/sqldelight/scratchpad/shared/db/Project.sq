@@ -1,6 +1,7 @@
 selectProjectsWithCounts:
 SELECT p.id, p.name, p.created_at, p.trailing_comment, p.has_trailing_comment, COUNT(i.id) AS item_count
 FROM project p LEFT JOIN item i ON i.project_id = p.id
+  AND i.status_id NOT IN (SELECT s.id FROM status s WHERE s.name = 'done')
 GROUP BY p.id
 ORDER BY p.name COLLATE NOCASE, p.id;
 

@@ -18,6 +18,7 @@ internal expect fun currentEpochMillis(): Long
  */
 data class Project(val id: Long, val name: String, val createdAt: Long, val trailingComment: String? = null)
 
+/** [itemCount] is the number of open (not done) items. */
 data class ProjectSummary(val project: Project, val itemCount: Long)
 
 data class Status(val id: Long, val name: String, val builtIn: Boolean, val sortOrder: Long) {
