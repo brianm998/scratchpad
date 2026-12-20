@@ -31,6 +31,12 @@ class FakeClipboard : ClipboardService {
         copied = text
     }
 
+    var copiedPng: ByteArray? = null
+    override fun setItem(text: String, png: ByteArray?) {
+        copied = text
+        copiedPng = png
+    }
+
     override fun getText(): String? = copied
 }
 
