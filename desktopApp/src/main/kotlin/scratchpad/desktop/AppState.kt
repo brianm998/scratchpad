@@ -167,6 +167,7 @@ class AppState(
 
     private var searchJob: kotlinx.coroutines.Job? = null
 
+    val itemDeletion = ItemDeletion(itemRepo, scope)
     /** Set by the list view: returns (firstVisibleItemIndex, firstVisibleItemScrollOffset). */
     @Volatile var listScrollSource: (() -> Pair<Int, Int>)? = null
 

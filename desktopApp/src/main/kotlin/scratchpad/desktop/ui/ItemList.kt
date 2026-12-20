@@ -1,5 +1,7 @@
 package scratchpad.desktop.ui
 
+import androidx.compose.foundation.ContextMenuArea
+import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -61,6 +63,8 @@ fun ItemList(state: AppState, modifier: Modifier = Modifier) {
     editingComment?.let { p ->
         TrailingCommentDialog(p, state.defaultTrailingComment.value, { editingComment = null }) { state.setProjectTrailingComment(p.id, it) }
     }
+    val pendingDelete by state.itemDeletion.pending.collectAsState()
+    pendingDelete?.let { DeleteItemDialog(it, state.itemDeletion::confirm, state.itemDeletion::cancel) }
     LazyColumn(modifier, state = listState) {
         groups.forEach { group ->
             stickyHeader(key = "header-${group.project.id}") {
@@ -82,6 +86,7 @@ fun ItemList(state: AppState, modifier: Modifier = Modifier) {
                 }
             }
             items(group.items, key = { it.item.id }) { row ->
+                ContextMenuArea(items = { listOf(ContextMenuItem("Delete") { state.itemDeletion.request(row.item.id) }) }) {
                 ItemRowView(
                     row,
                     statusName = statusNames[row.item.statusId].orEmpty(),
@@ -92,6 +97,7 @@ fun ItemList(state: AppState, modifier: Modifier = Modifier) {
                     onSaveMarkdown = { state.saveItemAsMarkdown(row.item.id) },
                     onNativeShare = if (state.nativeShare != null) { a -> state.shareItemNatively(row.item.id, a) } else null,
                 )
+                }
             }
         }
     }

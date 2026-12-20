@@ -26,7 +26,7 @@ fun main() = application {
         val db = DatabaseFactory.open(dir)
         val store = AttachmentStore(dir, db)
         AppState(
-            ProjectRepository(db), StatusRepository(db), ItemRepository(db), AwtClipboardService(),
+            ProjectRepository(db), StatusRepository(db), ItemRepository(db, attachmentFiles = store), AwtClipboardService(),
             CoroutineScope(SupervisorJob() + Dispatchers.Default),
             nativeShare = NativeSharePicker.forCurrentOs(),
             attachmentPaths = { id -> store.listForItem(id).map { store.fileFor(it).absolutePath } },
