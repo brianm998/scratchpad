@@ -43,7 +43,10 @@ class CopyImageTest {
     private fun png(f: File) { ImageIO.write(BufferedImage(4, 3, BufferedImage.TYPE_INT_RGB), "png", f) }
 
     private fun expectedText(f: Fixture) =
-        CopyFormatter.format("Title", "Body", f.items.attachmentNames(f.item.id))
+        CopyFormatter.format(
+            "Title", "Body", f.items.attachmentNames(f.item.id),
+            scratchpad.shared.settings.SettingsRepository.DEFAULT_TRAILING_COMMENT,
+        )
 
     @Test fun oneImageCopiesPngAndText() {
         val f = Fixture()
