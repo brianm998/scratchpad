@@ -21,6 +21,9 @@ See [STARTUP.md](STARTUP.md) for the full specification and milestones.
 ./gradlew :desktopApp:packageDistributionForCurrentOS   # dmg / msi / deb
 ```
 
+On macOS the `run` task passes `-Xdock:name` and `-Xdock:icon` to the JVM (set in
+`desktopApp/build.gradle.kts`), so the Dock shows "ScratchPad" and its icon instead of "java".
+
 Packages land in `desktopApp/build/compose/binaries/main/` (`dmg`, `msi` or
 `deb` for the OS you build on). They are unsigned.
 
@@ -42,6 +45,6 @@ These work in every editing mode (native, emacs, vi) and never reach the mode:
 | Action                | macOS     | Windows / Linux |
 |-----------------------|-----------|-----------------|
 | Back / forward        | Cmd-[ / Cmd-] | Alt-Left / Alt-Right |
-| Search                | Cmd-F     | Ctrl-F          |
-| New item              | Cmd-N     | Ctrl-N          |
+| Search                | Cmd-F     | Ctrl-F (Ctrl-Shift-F in emacs/vi while editing) |
+| New item              | Cmd-N     | Ctrl-N (Ctrl-Shift-N in emacs/vi while editing) |
 | Copy the open item    | Cmd-Shift-C | Ctrl-Shift-C  |

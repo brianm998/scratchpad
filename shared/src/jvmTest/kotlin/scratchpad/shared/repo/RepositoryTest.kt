@@ -36,9 +36,25 @@ class RepositoryTest {
         assertFailsWith<RepositoryException.DuplicateName> { projects.rename(b.id, "Alpha") }
         assertEquals("Gamma", projects.rename(b.id, "Gamma").name)
         projects.rename(p.id, "Alpha")
+        fun count() = projects.list().first { it.project.id == p.id }.itemCount
+        val third = items.create(p.id)
+        assertEquals(3L, count())
+        items.complete(third.id)
+        assertEquals(2L, count())
+        assertEquals(2L, runBlocking { projects.observeAll().first() }.first { it.project.id == p.id }.itemCount)
         projects.delete(p.id)
         assertEquals(listOf("Gamma"), projects.list().map { it.project.name })
         assertEquals(listOf("Gamma"), runBlocking { projects.observeAll().first() }.map { it.project.name })
+    }
+
+    @Test fun countsOpenItemsOnly() = withRepos { projects, statuses, items ->
+        val p = projects.create("A")
+        val a = items.create(p.id); val b = items.create(p.id)
+        val review = statuses.add("review")
+        items.setStatus(a.id, review.id)
+        assertEquals(2L, projects.list().single().itemCount)
+        items.complete(a.id); items.complete(b.id)
+        assertEquals(0L, projects.list().single().itemCount)
     }
 
     @Test fun newItemDefaults() = withRepos { projects, statuses, items ->

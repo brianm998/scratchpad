@@ -106,7 +106,7 @@ mark done.
   status (multi-select; `done` unchecked by default) and priority
   (multi-select). A settings (gear) button at top-right.
 - *Left pane, search box*: fixed at the top of the left pane, above the
-  project list, so it never scrolls away. Focus it with Cmd/Ctrl-F.
+  project list, so it never scrolls away. Focus it with Cmd-F (Ctrl-F or Ctrl-Shift-F on Windows/Linux).
   Typing (debounced ~250 ms) searches all projects. It matches words and
   word prefixes in the item title, the body, and the attachment file names,
   case-insensitively. The search can be scoped with chips under the box: "Everything" (default), "Title", "Body",
@@ -129,11 +129,15 @@ mark done.
   header per project, sorted by priority (Urgent first) then last edited.
   Each row shows priority colour, title, status, attachment count, and the
   Copy and Complete buttons. A "+ New item" button per project group (and
-  Cmd/Ctrl-N for the first selected project).
+  Cmd/Ctrl-N for the first selected project). Right-clicking an item shows a
+  "Delete" entry, which asks for confirmation and then removes the item and
+  its attachments.
 - *Main pane — edit view* (replaces the list when an item is selected):
-  editable title at top, attachment icons at top-right, a row with project
-  picker (including "New project…"), status picker (including "New
-  status…"), priority picker, and Copy / Complete / Share buttons; editable
+  a row at the top with project picker (including "New project…"), status
+  picker (including "New status…"), priority picker, and Copy / Complete /
+  Share buttons; then the editable title with attachment icons at its right;
+  the title is focused when the item opens (unless a saved focus is
+  restored on back/forward);
   body below filling the rest. Changes autosave (debounced ~500 ms and on
   leaving the view).
 - *Settings view*: editing mode (Platform native / Emacs / Vi), manage
@@ -174,7 +178,10 @@ Implemented as a keymap layer in front of Compose text fields: a pure
 returns (new text + selection, new mode state, consumed?). This keeps every
 keystroke unit-testable without UI. Shortcuts the app itself owns (Copy
 button shortcut, navigation, Cmd shortcuts on macOS) keep working in all
-modes; in emacs/vi mode, Ctrl-keys inside a text field go to the mode.
+modes; in emacs/vi mode, Ctrl-keys inside a text field go to the mode. On
+Windows/Linux that includes Ctrl-N and Ctrl-F there (new item and search stay
+available as Ctrl-Shift-N and Ctrl-Shift-F in every mode; plain Ctrl-N / Ctrl-F
+still work as app shortcuts in native mode and outside a text field).
 
 - *Platform native* (default): standard Compose text field behaviour
   (Cmd on macOS, Ctrl on Windows/Linux; Option/Ctrl word movement).
@@ -205,6 +212,9 @@ modes; in emacs/vi mode, Ctrl-keys inside a text field go to the mode.
 
 ## Decisions
 
+- **Deleting an item** → Permanent: a confirmation dialog, no undo. Offered
+  only from the list view's right-click menu, not from search results or the
+  edit view.
 - **Platforms** → Desktop first: macOS, Linux, Windows. Mobile maybe later.
 - **Stack** → Kotlin + Compose Multiplatform Desktop, Gradle wrapper, JDK 21,
   SQLite via SQLDelight (owner chose Compose/Kotlin; SQLDelight chosen
