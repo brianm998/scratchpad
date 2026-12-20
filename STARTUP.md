@@ -129,7 +129,9 @@ mark done.
   header per project, sorted by priority (Urgent first) then last edited.
   Each row shows priority colour, title, status, attachment count, and the
   Copy and Complete buttons. A "+ New item" button per project group (and
-  Cmd/Ctrl-N for the first selected project).
+  Cmd/Ctrl-N for the first selected project). Right-clicking an item shows a
+  "Delete" entry, which asks for confirmation and then removes the item and
+  its attachments.
 - *Main pane — edit view* (replaces the list when an item is selected):
   editable title at top, attachment icons at top-right, a row with project
   picker (including "New project…"), status picker (including "New
@@ -205,6 +207,9 @@ modes; in emacs/vi mode, Ctrl-keys inside a text field go to the mode.
 
 ## Decisions
 
+- **Deleting an item** → Permanent: a confirmation dialog, no undo. Offered
+  only from the list view's right-click menu, not from search results or the
+  edit view.
 - **Platforms** → Desktop first: macOS, Linux, Windows. Mobile maybe later.
 - **Stack** → Kotlin + Compose Multiplatform Desktop, Gradle wrapper, JDK 21,
   SQLite via SQLDelight (owner chose Compose/Kotlin; SQLDelight chosen
