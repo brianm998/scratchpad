@@ -27,6 +27,13 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "scratchpad.desktop.MainKt"
+        if (System.getProperty("os.name").startsWith("Mac")) {
+            // Gradle's run task starts a bare java process; name the Dock entry.
+            jvmArgs(
+                "-Xdock:name=ScratchPad",
+                "-Xdock:icon=${project.file("icons/icon.png").absolutePath}",
+            )
+        }
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "ScratchPad"
