@@ -21,6 +21,9 @@ See [STARTUP.md](STARTUP.md) for the full specification and milestones.
 ./gradlew :desktopApp:packageDistributionForCurrentOS   # dmg / msi / deb
 ```
 
+On macOS the `run` task passes `-Xdock:name` and `-Xdock:icon` to the JVM (set in
+`desktopApp/build.gradle.kts`), so the Dock shows "ScratchPad" and its icon instead of "java".
+
 Packages land in `desktopApp/build/compose/binaries/main/` (`dmg`, `msi` or
 `deb` for the OS you build on). They are unsigned.
 
