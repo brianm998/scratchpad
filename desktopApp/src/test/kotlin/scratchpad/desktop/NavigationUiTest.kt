@@ -141,6 +141,33 @@ class NavigationUiTest {
     }
 
     @Test
+    fun backAndForwardSkipItemDeletedThroughConfirmation() = runComposeUiTest {
+        val f = Fixture()
+        val a = f.projects.create("Alpha")
+        val item = f.items.create(a.id, "t")
+        setContent { App(f.state) }
+        f.state.clickProject(a.id, false, false)
+        waitForIdle()
+        f.state.openItem(item.id)
+        waitForIdle()
+        f.state.showList()
+        waitForIdle()
+
+        f.state.itemDeletion.request(item.id)
+        f.state.itemDeletion.confirm()
+        eventually { f.items.get(item.id) == null }
+        waitForIdle()
+
+        f.state.goBack()
+        waitForIdle()
+        assertEquals(Screen.ProjectItems, f.state.screen.value)
+        f.state.goForward()
+        waitForIdle()
+        assertEquals(Screen.ProjectItems, f.state.screen.value)
+        f.scope.cancel()
+    }
+
+    @Test
     fun shortcutMapping() {
         assertEquals(NavShortcut.BACK, navShortcut(Key.DirectionLeft, true, alt = true, meta = false, mac = false))
         assertEquals(NavShortcut.FORWARD, navShortcut(Key.DirectionRight, true, alt = true, meta = false, mac = false))

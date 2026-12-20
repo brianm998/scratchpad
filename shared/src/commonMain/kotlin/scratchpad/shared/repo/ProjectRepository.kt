@@ -35,7 +35,7 @@ class ProjectRepository(
     fun get(id: Long): Project? =
         q.selectProjectById(id).executeAsOneOrNull()?.let { Project(it.id, it.name, it.created_at, override(it.has_trailing_comment, it.trailing_comment)) }
 
-    /** Projects ordered by name with the total number of items in each. */
+    /** Projects ordered by name with the number of open (not done) items in each. */
     fun observeAll(): Flow<List<ProjectSummary>> =
         q.selectProjectsWithCounts().asFlow().mapToList(Dispatchers.Default)
             .map { rows -> rows.map(::toSummary) }

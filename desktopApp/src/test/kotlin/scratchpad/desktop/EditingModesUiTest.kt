@@ -67,6 +67,11 @@ class EditingModesUiTest {
         waitForIdle()
     }
 
+    private fun assertNewItemOpened(f: Fixture, msg: String) {
+        val sc = f.state.screen.value
+        assert(sc is Screen.ItemEdit && sc.itemId != f.item.id) { "$msg: screen is $sc" }
+    }
+
     private fun forEachCase(block: ComposeUiTest.(EditingMode, Boolean) -> Unit) {
         for (mode in EditingMode.entries) for (mac in listOf(true, false)) {
             runComposeUiTest { block(mode, mac) }
@@ -113,9 +118,48 @@ class EditingModesUiTest {
     fun findShortcutFocusesSearch() = forEachCase { mode, mac ->
         val f = Fixture()
         open(f, mode, mac)
-        chord(mac, Key.F, Key.F)
+        // Windows/Linux: Ctrl-F is the mode's in emacs/vi, so use Ctrl-Shift-F there.
+        chord(mac, Key.F, Key.F, shift = !mac && mode != EditingMode.NATIVE)
         onNodeWithTag("search-field").assertIsFocused()
         assertEquals("hello world", f.state.editSource!!.body.text)
+        f.scope.cancel()
+    }
+
+    @Test
+    fun ctrlShiftFindAndNewWorkInEveryMode() = forEachCase { mode, mac ->
+        val f = Fixture()
+        open(f, mode, mac)
+        chord(mac, Key.F, Key.F, shift = !mac)
+        onNodeWithTag("search-field").assertIsFocused()
+        if (!mac) {
+            onNodeWithTag("edit-body").performClick()
+            chord(mac, Key.N, Key.N, shift = true)
+            assertNewItemOpened(f, "$mode new item")
+        }
+        f.scope.cancel()
+    }
+
+    @Test
+    fun emacsCtrlNAndCtrlFReachTheModeOnWindowsLinux() = runComposeUiTest {
+        val f = Fixture()
+        f.items.update(f.item.id, "Title", "ab\ncd", f.project.id, f.item.statusId, f.item.priority)
+        open(f, EditingMode.EMACS, mac = false)
+        chord(false, Key.P, Key.P) // clicking below the text puts the caret at the end
+        chord(false, Key.A, Key.A) // C-a: start of line
+        chord(false, Key.F, Key.F)
+        assertEquals(1, f.state.editSource!!.body.selection.start)
+        chord(false, Key.N, Key.N)
+        assertEquals(4, f.state.editSource!!.body.selection.start)
+        assertEquals(Screen.ItemEdit(f.item.id), f.state.screen.value)
+        f.scope.cancel()
+    }
+
+    @Test
+    fun nativeCtrlNAndCtrlFStayAppShortcuts() = runComposeUiTest {
+        val f = Fixture()
+        open(f, EditingMode.NATIVE, mac = false)
+        chord(false, Key.N, Key.N)
+        assertNewItemOpened(f, "native Ctrl-N")
         f.scope.cancel()
     }
 
