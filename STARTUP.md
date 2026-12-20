@@ -131,9 +131,11 @@ mark done.
   Copy and Complete buttons. A "+ New item" button per project group (and
   Cmd/Ctrl-N for the first selected project).
 - *Main pane — edit view* (replaces the list when an item is selected):
-  editable title at top, attachment icons at top-right, a row with project
-  picker (including "New project…"), status picker (including "New
-  status…"), priority picker, and Copy / Complete / Share buttons; editable
+  a row at the top with project picker (including "New project…"), status
+  picker (including "New status…"), priority picker, and Copy / Complete /
+  Share buttons; then the editable title with attachment icons at its right;
+  the title is focused when the item opens (unless a saved focus is
+  restored on back/forward);
   body below filling the rest. Changes autosave (debounced ~500 ms and on
   leaving the view).
 - *Settings view*: editing mode (Platform native / Emacs / Vi), manage

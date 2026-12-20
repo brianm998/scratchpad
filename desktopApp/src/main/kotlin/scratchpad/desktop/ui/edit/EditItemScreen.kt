@@ -52,8 +52,12 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
     val titleFocus = remember { FocusRequester() }
     val bodyFocus = remember { FocusRequester() }
     LaunchedEffect(state) {
-        val e = app.currentEntry()?.takeIf { it.itemId == itemId } ?: return@LaunchedEffect
-        val field = e.focusedField ?: return@LaunchedEffect
+        val e = app.currentEntry()?.takeIf { it.itemId == itemId }
+        val field = e?.focusedField
+        if (e == null || field == null) {
+            titleFocus.requestFocus()
+            return@LaunchedEffect
+        }
         val f = if (field == FocusedField.TITLE) EditField.TITLE else EditField.BODY
         state.restoreSelection(f, e.cursorStart, e.cursorEnd)
         (if (f == EditField.TITLE) titleFocus else bodyFocus).requestFocus()
@@ -87,23 +91,6 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
             },
     ) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ModalTextField(
-                    value = state.title,
-                    onValueChange = state::onTitleChange,
-                    field = FieldKind.TITLE,
-                    isNewItem = isNew,
-                    handler = handler,
-                    clipboard = app.clipboardPort,
-                    onFocusEffect = onFocusEffect,
-                    singleLine = true,
-                    placeholder = { androidx.compose.material3.Text("Title") },
-                    containerModifier = Modifier.weight(1f),
-                    modifier = Modifier.focusRequester(titleFocus).testTag("edit-title")
-                        .onFocusChanged { if (it.isFocused) state.focusedField = EditField.TITLE },
-                )
-                AttachmentStrip(app, itemId)
-            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ProjectPicker(projects.map { it.project }, state.projectId, state::selectProject) { newProject = true }
                 StatusPicker(statuses, state.statusId, state::selectStatus) { newStatus = true }
@@ -125,6 +112,23 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
                     },
                     tag = "edit-complete",
                 )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ModalTextField(
+                    value = state.title,
+                    onValueChange = state::onTitleChange,
+                    field = FieldKind.TITLE,
+                    isNewItem = isNew,
+                    handler = handler,
+                    clipboard = app.clipboardPort,
+                    onFocusEffect = onFocusEffect,
+                    singleLine = true,
+                    placeholder = { androidx.compose.material3.Text("Title") },
+                    containerModifier = Modifier.weight(1f),
+                    modifier = Modifier.focusRequester(titleFocus).testTag("edit-title")
+                        .onFocusChanged { if (it.isFocused) state.focusedField = EditField.TITLE },
+                )
+                AttachmentStrip(app, itemId)
             }
             ModalTextField(
                 value = state.body,
