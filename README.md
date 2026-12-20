@@ -45,6 +45,6 @@ These work in every editing mode (native, emacs, vi) and never reach the mode:
 | Action                | macOS     | Windows / Linux |
 |-----------------------|-----------|-----------------|
 | Back / forward        | Cmd-[ / Cmd-] | Alt-Left / Alt-Right |
-| Search                | Cmd-F     | Ctrl-F          |
-| New item              | Cmd-N     | Ctrl-N          |
+| Search                | Cmd-F     | Ctrl-F (Ctrl-Shift-F in emacs/vi while editing) |
+| New item              | Cmd-N     | Ctrl-N (Ctrl-Shift-N in emacs/vi while editing) |
 | Copy the open item    | Cmd-Shift-C | Ctrl-Shift-C  |
