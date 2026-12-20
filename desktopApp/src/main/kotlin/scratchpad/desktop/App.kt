@@ -55,7 +55,13 @@ private val scratchPadColors = lightColorScheme(
 
 @Composable
 fun App(state: AppState, mac: Boolean = isMac) {
-    androidx.compose.runtime.CompositionLocalProvider(scratchpad.desktop.platform.LocalMac provides mac) {
+    val textFocus = remember { scratchpad.desktop.platform.TextFieldFocus() }
+    val editingMode by state.editingMode.collectAsState()
+    textFocus.modeOwnsCtrl = editingMode != scratchpad.shared.settings.EditingMode.NATIVE
+    androidx.compose.runtime.CompositionLocalProvider(
+        scratchpad.desktop.platform.LocalMac provides mac,
+        scratchpad.desktop.platform.LocalTextFieldFocus provides textFocus,
+    ) {
     MaterialTheme(colorScheme = scratchPadColors) {
         Surface(Modifier.fillMaxSize()) {
             val focus = remember { FocusRequester() }
@@ -75,19 +81,10 @@ fun App(state: AppState, mac: Boolean = isMac) {
                         NavShortcut.FORWARD -> { state.goForward(); return@onPreviewKeyEvent true }
                         null -> {}
                     }
-                    val mod = if (mac) e.isMetaPressed else e.isCtrlPressed
-                    if (e.type == KeyEventType.KeyDown && mod && e.key == Key.F) {
-                        state.requestSearchFocus()
-                        return@onPreviewKeyEvent true
-                    }
-                    if (e.type == KeyEventType.KeyDown && mod && e.key == Key.N) {
-                        state.newItemInFirstSelected()
-                        true
-                    } else if (e.type == KeyEventType.KeyDown && mod && e.key == Key.F) {
-                        // Search lands in a later task; the chord stays app-owned so it never reaches a mode.
-                        false
-                    } else {
-                        false
+                    when (scratchpad.desktop.platform.appChord(e, mac, textFocus.claimsCtrlNF)) {
+                        scratchpad.desktop.platform.AppChord.FIND -> { state.requestSearchFocus(); true }
+                        scratchpad.desktop.platform.AppChord.NEW_ITEM -> { state.newItemInFirstSelected(); true }
+                        null -> false
                     }
                 },
             ) {

@@ -106,7 +106,7 @@ mark done.
   status (multi-select; `done` unchecked by default) and priority
   (multi-select). A settings (gear) button at top-right.
 - *Left pane, search box*: fixed at the top of the left pane, above the
-  project list, so it never scrolls away. Focus it with Cmd/Ctrl-F.
+  project list, so it never scrolls away. Focus it with Cmd-F (Ctrl-F or Ctrl-Shift-F on Windows/Linux).
   Typing (debounced ~250 ms) searches all projects. It matches words and
   word prefixes in the item title, the body, and the attachment file names,
   case-insensitively. The search can be scoped with chips under the box: "Everything" (default), "Title", "Body",
@@ -176,7 +176,10 @@ Implemented as a keymap layer in front of Compose text fields: a pure
 returns (new text + selection, new mode state, consumed?). This keeps every
 keystroke unit-testable without UI. Shortcuts the app itself owns (Copy
 button shortcut, navigation, Cmd shortcuts on macOS) keep working in all
-modes; in emacs/vi mode, Ctrl-keys inside a text field go to the mode.
+modes; in emacs/vi mode, Ctrl-keys inside a text field go to the mode. On
+Windows/Linux that includes Ctrl-N and Ctrl-F there (new item and search stay
+available as Ctrl-Shift-N and Ctrl-Shift-F in every mode; plain Ctrl-N / Ctrl-F
+still work as app shortcuts in native mode and outside a text field).
 
 - *Platform native* (default): standard Compose text field behaviour
   (Cmd on macOS, Ctrl on Windows/Linux; Option/Ctrl word movement).
