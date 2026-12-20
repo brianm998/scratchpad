@@ -57,6 +57,41 @@ class EmacsMovementTest {
         assertEquals("th", s.selected)
     }
 
+    @Test fun sentenceForwardMid() = check("One. Tw|o three. Four.", meta("e"), "One. Two three.| Four.")
+    @Test fun sentenceForwardAtEndGoesToNext() = check("One. Two.| Three.", meta("e"), "One. Two. Three.|")
+    @Test fun sentenceForwardQuoteSentence() = check("|\"Hi.\" He said. Ok.", meta("e"), "\"Hi.\"| He said. Ok.")
+    @Test fun sentenceForwardShortSentence() = check("|Hi. He said", meta("e"), "Hi.| He said")
+    @Test fun sentenceForwardQuestion() = check("Why| now? Yes.", meta("e"), "Why now?| Yes.")
+    @Test fun sentenceForwardBang() = check("Stop| it! Go.", meta("e"), "Stop it!| Go.")
+    @Test fun sentenceForwardParen() = check("(See x.)| Next. Y", meta("e"), "(See x.) Next.| Y")
+    @Test fun sentenceForwardDecimalNotEnd() = check("|Pi is 3.14 ok. Z", meta("e"), "Pi is 3.14 ok.| Z")
+    @Test fun sentenceForwardParagraphBreak() = check("on|e\n\ntwo. Three", meta("e"), "one|\n\ntwo. Three")
+    @Test fun sentenceForwardAtTextEnd() = check("One. Two|", meta("e"), "One. Two|")
+    @Test fun sentenceForwardNoPunctuation() = check("ab|c", meta("e"), "abc|")
+    @Test fun sentenceForwardEmpty() = check("|", meta("e"), "|")
+    @Test fun sentenceBackwardMid() = check("One. Two th|ree. Four.", meta("a"), "One. |Two three. Four.")
+    @Test fun sentenceBackwardAtStartGoesToPrevious() = check("One. Two. |Three.", meta("a"), "One. |Two. Three.")
+    @Test fun sentenceBackwardFirst() = check("One. Tw|o.", meta("a"), "One. |Two.")
+    @Test fun sentenceBackwardToTextStart() = check("On|e. Two.", meta("a"), "|One. Two.")
+    @Test fun sentenceBackwardAtTextStart() = check("|One.", meta("a"), "|One.")
+    @Test fun sentenceBackwardQuote() = check("\"Hi.\" He sa|id.", meta("a"), "\"Hi.\" |He said.")
+    @Test fun sentenceBackwardQuestionBang() = check("Why? Stop! Go| on", meta("a"), "Why? Stop! |Go on")
+    @Test fun sentenceBackwardParagraphBreak() = check("one\n\ntw|o", meta("a"), "one\n\n|two")
+    @Test fun sentenceBackwardFromParagraphStart() = check("one\n\n|two", meta("a"), "|one\n\ntwo")
+    @Test fun sentenceBackwardEmpty() = check("|", meta("a"), "|")
+    @Test fun sentenceForwardExtendsRegion() {
+        val s = Session("o|ne. Two.")
+        s.key(KeyInput(Keys.SPACE, null, ctrl = true))
+        s.key(meta("e"))
+        assertEquals("ne.", s.selected)
+    }
+    @Test fun sentenceBackwardExtendsRegion() {
+        val s = Session("One. Tw|o.")
+        s.key(KeyInput(Keys.SPACE, null, ctrl = true))
+        s.key(meta("a"))
+        assertEquals("Tw", s.selected)
+    }
+
     @Test fun printableNotConsumed() {
         val (out, r) = run("a|b", KeyInput("x", 'x'))
         assertEquals("a|b", out)

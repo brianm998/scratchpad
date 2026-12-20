@@ -213,6 +213,8 @@ object EmacsKeyHandler : KeyHandler {
             return when {
                 input.key == "f" -> move(TextOps.emacsWordForward(s, pos))
                 input.key == "b" -> move(TextOps.emacsWordBackward(s, pos))
+                input.key == "a" -> move(TextOps.sentenceStart(s, pos))
+                input.key == "e" -> move(TextOps.sentenceEnd(s, pos))
                 input.key == "d" -> kill(pos, TextOps.emacsWordForward(s, pos), false)
                 input.key == Keys.BACKSPACE -> kill(TextOps.emacsWordBackward(s, pos), pos, true)
                 input.key == "u" -> caseWord { it.uppercase() }
