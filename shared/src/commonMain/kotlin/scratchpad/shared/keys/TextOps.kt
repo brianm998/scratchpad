@@ -89,6 +89,56 @@ object TextOps {
         return if (j < 0) text.length else j
     }
 
+    /** Offsets just after each sentence's final punctuation (or last text before a blank line), ascending. */
+    private fun sentenceEnds(text: String): List<Int> {
+        val n = text.length
+        val ends = sortedSetOf<Int>()
+        var i = 0
+        while (i < n) {
+            val c = text[i]
+            if (c == '.' || c == '?' || c == '!') {
+                var j = i + 1
+                while (j < n && text[j] in "\"')]") j++
+                if (j == n || text[j].isWhitespace()) {
+                    ends.add(j)
+                    i = j
+                    continue
+                }
+            } else if (c == '\n' && i + 1 < n && text[i + 1] == '\n') {
+                var k = i
+                while (k > 0 && text[k - 1].isWhitespace()) k--
+                if (k > 0) ends.add(k)
+            }
+            i++
+        }
+        return ends.toList()
+    }
+
+    private fun sentenceStarts(text: String): List<Int> {
+        val n = text.length
+        fun skip(from: Int): Int {
+            var m = from
+            while (m < n && text[m].isWhitespace()) m++
+            return m
+        }
+        val starts = sortedSetOf<Int>()
+        val first = skip(0)
+        if (first < n) starts.add(first)
+        for (e in sentenceEnds(text)) {
+            val m = skip(e)
+            if (m < n) starts.add(m)
+        }
+        return starts.toList()
+    }
+
+    /** Emacs `M-a`: start of the sentence containing [pos], or of the previous one when already at a start. */
+    fun sentenceStart(text: String, pos: Int): Int =
+        sentenceStarts(text).lastOrNull { it < pos } ?: 0
+
+    /** Emacs `M-e`: just after the end of the current sentence, or of the next one when already there. */
+    fun sentenceEnd(text: String, pos: Int): Int =
+        sentenceEnds(text).firstOrNull { it > pos } ?: text.length
+
     private fun isEmacsWord(c: Char) = c.isLetterOrDigit()
 
     /** Emacs `M-f`: end of the next word. */
