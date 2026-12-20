@@ -30,6 +30,43 @@ class SettingsRepositoryTest {
         } finally { tmp.deleteRecursively() }
     }
 
+    @Test fun fontFamilyAndSizeDefaultAndPersist() {
+        val tmp = kotlin.io.path.createTempDirectory("sp").toFile()
+        try {
+            val db = DatabaseFactory.open(tmp)
+            val s = SettingsRepository(db)
+            assertEquals("", s.fontFamily())
+            assertEquals(14, s.fontSize())
+            s.setFontFamily("Menlo")
+            s.setFontSize(20)
+            val db2 = DatabaseFactory.open(tmp)
+            assertEquals("Menlo", SettingsRepository(db2).fontFamily())
+            assertEquals(20, SettingsRepository(db2).fontSize())
+        } finally { tmp.deleteRecursively() }
+    }
+
+    @Test fun fontSizeGarbageAndOutOfRange() = withDb { db ->
+        val s = SettingsRepository(db)
+        db.settingQueries.upsertSetting(SettingsRepository.KEY_FONT_SIZE, "abc")
+        assertEquals(14, s.fontSize())
+        db.settingQueries.upsertSetting(SettingsRepository.KEY_FONT_SIZE, "2")
+        assertEquals(8, s.fontSize())
+        db.settingQueries.upsertSetting(SettingsRepository.KEY_FONT_SIZE, "500")
+        assertEquals(48, s.fontSize())
+        s.setFontSize(1000)
+        assertEquals(48, s.fontSize())
+    }
+
+    @Test fun fontSizeStepsAndClamps() {
+        assertEquals(15, FontSize.bigger(14))
+        assertEquals(13, FontSize.smaller(14))
+        assertEquals(48, FontSize.bigger(48))
+        assertEquals(8, FontSize.smaller(8))
+        assertEquals(14, FontSize.reset())
+        assertEquals(8, FontSize.clamp(-3))
+        assertEquals(48, FontSize.clamp(99))
+    }
+
     @Test fun builtInsCannotBeRenamedOrDeleted() = withDb { db ->
         val repo = StatusRepository(db)
         val done = repo.doneStatus()
