@@ -186,3 +186,61 @@ class EmacsVisualLinesTest {
         assertEquals(7, back.text.cursor)
     }
 }
+
+class EmacsPageTest {
+    private val text = (0 until 20).joinToString("") { "abcde" } // 100 chars, 20 visual lines of 5
+    private fun page(c: Char, pos: Int, vis: VisualLines?, field: FieldKind = FieldKind.BODY, t: String = text, st: ModeState = EmacsState(), sel: Int = pos) =
+        EmacsKeyHandler.handle(
+            st, if (c == 'v') KeyInput("v", null, ctrl = true) else KeyInput("v", 'v', alt = true),
+            EditorText(t, sel, pos, vis), field, noClip,
+        )
+
+    private val vis = object : VisualLines {
+        private val inner = FiveWide(text.length)
+        override fun moveVertical(pos: Int, dir: Int, goalX: Int?) = inner.moveVertical(pos, dir, goalX)
+        override val pageLines = 5
+    }
+
+    @Test fun downAndUpAPageKeepGoalColumn() {
+        val r = page('v', 2, vis)
+        assertEquals(17, r.text.cursor) // 3 lines of 5
+        val back = EmacsKeyHandler.handle(
+            r.modeState, KeyInput("v", 'v', alt = true), EditorText(text, 17, 17, vis), FieldKind.BODY, noClip,
+        )
+        assertEquals(2, back.text.cursor)
+    }
+
+    @Test fun lastPageGoesToEndAndFirstToStart() {
+        assertEquals(100, page('v', 88, vis).text.cursor)
+        val up = EmacsKeyHandler.handle(
+            EmacsState(), KeyInput("v", 'v', alt = true), EditorText(text, 7, 7, vis), FieldKind.BODY, noClip,
+        )
+        assertEquals(0, up.text.cursor)
+    }
+
+    @Test fun activeMarkExtendsRegion() {
+        val r = page('v', 2, vis, st = EmacsState(mark = 2))
+        assertEquals(2, r.modeState.markAnchor())
+        assertEquals(17, r.text.cursor)
+    }
+
+    @Test fun titleIsNoOp() {
+        val r = page('v', 2, vis, FieldKind.TITLE)
+        assertEquals(2, r.text.cursor)
+        assertEquals(true, r.consumed)
+    }
+
+    @Test fun withoutLayoutMovesTwentyLogicalLines() {
+        val t = (1..50).joinToString("\n") { "line$it" }
+        val start = 2
+        val r = page('v', start, null, t = t)
+        val expectedLine = 20
+        assertEquals(t.lines().take(expectedLine).sumOf { it.length + 1 } + 2, r.text.cursor)
+        val end = page('v', t.length - 3, null, t = t)
+        assertEquals(t.length, end.text.cursor)
+        val up = EmacsKeyHandler.handle(
+            EmacsState(), KeyInput("v", 'v', alt = true), EditorText(t, 2, 2, null), FieldKind.BODY, noClip,
+        )
+        assertEquals(0, up.text.cursor)
+    }
+}
