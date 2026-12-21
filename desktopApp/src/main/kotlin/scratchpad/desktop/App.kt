@@ -63,6 +63,7 @@ fun App(state: AppState, mac: Boolean = isMac) {
         scratchpad.desktop.platform.LocalTextFieldFocus provides textFocus,
     ) {
     MaterialTheme(colorScheme = scratchPadColors) {
+    scratchpad.desktop.ui.FontTheme(state.fonts) {
         Surface(Modifier.fillMaxSize()) {
             val focus = remember { FocusRequester() }
             var hasFocus by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -97,6 +98,7 @@ fun App(state: AppState, mac: Boolean = isMac) {
                 }
             }
         }
+    }
     }
     }
 }
