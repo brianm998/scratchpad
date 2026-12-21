@@ -64,6 +64,9 @@ fun SettingsScreen(state: AppState, modifier: Modifier = Modifier) {
         }
 
         Spacer(Modifier.padding(4.dp))
+        FontSettingsSection(state.fonts)
+
+        Spacer(Modifier.padding(4.dp))
         Text("Statuses", style = MaterialTheme.typography.titleMedium)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("settings-error")) }
         statuses.forEach { s ->
