@@ -3,10 +3,13 @@ package scratchpad.desktop.ui
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Density
 
 /** The Material typography with [family] on every text style. */
 fun typographyWith(family: FontFamily, base: Typography = Typography()): Typography = base.copy(
@@ -32,5 +35,10 @@ fun typographyWith(family: FontFamily, base: Typography = Typography()): Typogra
 fun FontTheme(fonts: FontState, content: @Composable () -> Unit) {
     val family by fonts.family.collectAsState()
     val typography = remember(family) { typographyWith(family) }
-    MaterialTheme(typography = typography, content = content)
+    val size by fonts.size.collectAsState()
+    val density = LocalDensity.current
+    val scaled = remember(density, size) { Density(density.density, fontScale = size / 16f) }
+    CompositionLocalProvider(LocalDensity provides scaled) {
+        MaterialTheme(typography = typography, content = content)
+    }
 }
