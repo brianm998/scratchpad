@@ -46,6 +46,22 @@ fun navShortcut(key: Key, down: Boolean, alt: Boolean, meta: Boolean, mac: Boole
     }
 }
 
+enum class FontZoom { BIGGER, SMALLER, RESET }
+
+/** Cmd (macOS) or Ctrl (elsewhere) with `=`/`+`/numpad add, `-`/numpad subtract, or `0`. */
+fun fontZoomShortcut(e: KeyEvent, mac: Boolean = isMac): FontZoom? =
+    fontZoomShortcut(e.key, e.type == KeyEventType.KeyDown, if (mac) e.isMetaPressed else e.isCtrlPressed, e.isAltPressed)
+
+fun fontZoomShortcut(key: Key, down: Boolean, modifier: Boolean, alt: Boolean = false): FontZoom? {
+    if (!down || !modifier || alt) return null
+    return when (key) {
+        Key.Equals, Key.Plus, Key.NumPadAdd -> FontZoom.BIGGER
+        Key.Minus, Key.NumPadSubtract -> FontZoom.SMALLER
+        Key.Zero, Key.NumPad0 -> FontZoom.RESET
+        else -> null
+    }
+}
+
 enum class AppChord { NEW_ITEM, FIND }
 
 /**
@@ -73,7 +89,8 @@ fun appChord(e: KeyEvent, mac: Boolean = isMac, modeOwnsCtrlNF: Boolean = false)
 fun isAppShortcut(e: KeyEvent, mac: Boolean = isMac, modeOwnsCtrlNF: Boolean = false): Boolean {
     if (navShortcut(e, mac) != null) return true
     if (mac) return e.isMetaPressed
-    return e.isCtrlPressed && (appChord(e, mac, modeOwnsCtrlNF) != null || isCopyShortcut(e, mac))
+    return e.isCtrlPressed &&
+        (appChord(e, mac, modeOwnsCtrlNF) != null || isCopyShortcut(e, mac) || fontZoomShortcut(e, mac) != null)
 }
 
 /** Maps a Compose key event to the platform-independent [scratchpad.shared.keys.KeyInput]. */

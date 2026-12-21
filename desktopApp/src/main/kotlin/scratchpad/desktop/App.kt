@@ -82,6 +82,12 @@ fun App(state: AppState, mac: Boolean = isMac) {
                         NavShortcut.FORWARD -> { state.goForward(); return@onPreviewKeyEvent true }
                         null -> {}
                     }
+                    when (scratchpad.desktop.platform.fontZoomShortcut(e, mac)) {
+                        scratchpad.desktop.platform.FontZoom.BIGGER -> { state.fonts.bigger(); return@onPreviewKeyEvent true }
+                        scratchpad.desktop.platform.FontZoom.SMALLER -> { state.fonts.smaller(); return@onPreviewKeyEvent true }
+                        scratchpad.desktop.platform.FontZoom.RESET -> { state.fonts.reset(); return@onPreviewKeyEvent true }
+                        null -> {}
+                    }
                     when (scratchpad.desktop.platform.appChord(e, mac, textFocus.claimsCtrlNF)) {
                         scratchpad.desktop.platform.AppChord.FIND -> { state.requestSearchFocus(); true }
                         scratchpad.desktop.platform.AppChord.NEW_ITEM -> { state.newItemInFirstSelected(); true }
