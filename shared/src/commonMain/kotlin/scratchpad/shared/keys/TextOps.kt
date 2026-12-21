@@ -14,6 +14,14 @@ object TextOps {
         return if (i < 0) text.length else i
     }
 
+    /** Offset of the first character of [pos]'s line that is not a space or tab (the line end if blank). */
+    fun lineIndentEnd(text: String, pos: Int): Int {
+        val end = lineEnd(text, pos)
+        var i = lineStart(text, pos)
+        while (i < end && (text[i] == ' ' || text[i] == '\t')) i++
+        return i
+    }
+
     /** Moves to the previous line keeping the column; [pos] unchanged on the first line. */
     fun lineUp(text: String, pos: Int, column: Int = pos - lineStart(text, pos)): Int {
         val start = lineStart(text, pos)
@@ -72,6 +80,72 @@ object TextOps {
         while (i + 1 < n && cls(text[i + 1], big) == c) i++
         return i
     }
+
+    /** Start of the paragraph containing [pos], or of the previous one when [pos] is on a blank line or at a start. */
+    fun paragraphStart(text: String, pos: Int): Int {
+        var i = pos
+        while (i > 0 && text[i - 1] == '\n') i--
+        val j = text.lastIndexOf("\n\n", (i - 1).coerceAtLeast(0))
+        return if (i == 0 || j < 0) 0 else j + 2
+    }
+
+    /** End of the paragraph containing [pos] (the blank line after it), or of the next one when already there. */
+    fun paragraphEnd(text: String, pos: Int): Int {
+        var i = pos
+        while (i < text.length && text[i] == '\n') i++
+        val j = text.indexOf("\n\n", i)
+        return if (j < 0) text.length else j
+    }
+
+    /** Offsets just after each sentence's final punctuation (or last text before a blank line), ascending. */
+    private fun sentenceEnds(text: String): List<Int> {
+        val n = text.length
+        val ends = sortedSetOf<Int>()
+        var i = 0
+        while (i < n) {
+            val c = text[i]
+            if (c == '.' || c == '?' || c == '!') {
+                var j = i + 1
+                while (j < n && text[j] in "\"')]") j++
+                if (j == n || text[j].isWhitespace()) {
+                    ends.add(j)
+                    i = j
+                    continue
+                }
+            } else if (c == '\n' && i + 1 < n && text[i + 1] == '\n') {
+                var k = i
+                while (k > 0 && text[k - 1].isWhitespace()) k--
+                if (k > 0) ends.add(k)
+            }
+            i++
+        }
+        return ends.toList()
+    }
+
+    private fun sentenceStarts(text: String): List<Int> {
+        val n = text.length
+        fun skip(from: Int): Int {
+            var m = from
+            while (m < n && text[m].isWhitespace()) m++
+            return m
+        }
+        val starts = sortedSetOf<Int>()
+        val first = skip(0)
+        if (first < n) starts.add(first)
+        for (e in sentenceEnds(text)) {
+            val m = skip(e)
+            if (m < n) starts.add(m)
+        }
+        return starts.toList()
+    }
+
+    /** Emacs `M-a`: start of the sentence containing [pos], or of the previous one when already at a start. */
+    fun sentenceStart(text: String, pos: Int): Int =
+        sentenceStarts(text).lastOrNull { it < pos } ?: 0
+
+    /** Emacs `M-e`: just after the end of the current sentence, or of the next one when already there. */
+    fun sentenceEnd(text: String, pos: Int): Int =
+        sentenceEnds(text).firstOrNull { it > pos } ?: text.length
 
     private fun isEmacsWord(c: Char) = c.isLetterOrDigit()
 

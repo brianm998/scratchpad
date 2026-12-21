@@ -135,20 +135,6 @@ object EmacsKeyHandler : KeyHandler {
         fun select(anchor: Int, to: Int) =
             KeyResult(EditorText(s, to), keep.copy(mark = anchor), true)
 
-        fun paragraphStart(): Int {
-            var i = pos
-            while (i > 0 && s[i - 1] == '\n') i--
-            val j = s.lastIndexOf("\n\n", (i - 1).coerceAtLeast(0))
-            return if (i == 0 || j < 0) 0 else j + 2
-        }
-
-        fun paragraphEnd(): Int {
-            var i = pos
-            while (i < s.length && s[i] == '\n') i++
-            val j = s.indexOf("\n\n", i)
-            return if (j < 0) s.length else j
-        }
-
         fun transposeWords(): KeyResult {
             val e2 = TextOps.emacsWordForward(s, pos)
             val s2 = TextOps.emacsWordBackward(s, e2)
@@ -222,11 +208,28 @@ object EmacsKeyHandler : KeyHandler {
         val passthrough = KeyResult(text, keep.copy(typing = plainChar && st.typing), false)
         if (input.cmd) return KeyResult(text, keep, false)
 
+        // With a mark active, plain arrow keys act as C-b C-f C-p C-n C-a C-e so the region extends.
+        if (mark != null && !input.ctrl && !input.alt && !input.shift) {
+            val equiv = when (input.key) {
+                Keys.LEFT -> "b"
+                Keys.RIGHT -> "f"
+                Keys.UP -> "p"
+                Keys.DOWN -> "n"
+                Keys.HOME -> "a"
+                Keys.END -> "e"
+                else -> null
+            }
+            if (equiv != null) return handle(state, KeyInput(equiv, null, ctrl = true), text, field, clipboard)
+        }
+
         if (input.alt && !input.ctrl) {
             val ch = input.char
             return when {
-                input.key == "f" -> move(TextOps.emacsWordForward(s, pos))
-                input.key == "b" -> move(TextOps.emacsWordBackward(s, pos))
+                input.key == "f" || input.key == Keys.RIGHT -> move(TextOps.emacsWordForward(s, pos))
+                input.key == "b" || input.key == Keys.LEFT -> move(TextOps.emacsWordBackward(s, pos))
+                input.key == "a" -> move(TextOps.sentenceStart(s, pos))
+                input.key == "e" -> move(TextOps.sentenceEnd(s, pos))
+                input.key == "m" -> move(TextOps.lineIndentEnd(s, pos))
                 input.key == "d" -> kill(pos, TextOps.emacsWordForward(s, pos), false)
                 input.key == Keys.BACKSPACE -> kill(TextOps.emacsWordBackward(s, pos), pos, true)
                 input.key == "u" -> caseWord { it.uppercase() }
@@ -237,7 +240,9 @@ object EmacsKeyHandler : KeyHandler {
                 input.key == "w" -> copyRegion()
                 input.key == "y" -> yankPop()
                 input.key == "t" -> transposeWords()
-                input.key == "h" -> select(paragraphStart(), paragraphEnd())
+                input.key == "h" -> select(TextOps.paragraphStart(s, pos), TextOps.paragraphEnd(s, pos))
+                ch == '{' || (input.key == "[" && input.shift) -> move(TextOps.paragraphStart(s, pos))
+                ch == '}' || (input.key == "]" && input.shift) -> move(TextOps.paragraphEnd(s, pos))
                 ch == '@' || (input.key == "2" && input.shift) -> select(pos, TextOps.emacsWordForward(s, pos))
                 input.key == "z" -> KeyResult(text, keep.copy(prefix = 'z'), true)
                 else -> KeyResult(text, keep, false)
@@ -264,6 +269,10 @@ object EmacsKeyHandler : KeyHandler {
                 }
                 "w" -> killRegion()
                 "y" -> yank()
+                Keys.RIGHT -> move(TextOps.emacsWordForward(s, pos))
+                Keys.LEFT -> move(TextOps.emacsWordBackward(s, pos))
+                Keys.HOME -> move(0)
+                Keys.END -> move(s.length)
                 "f" -> move((pos + 1).coerceAtMost(s.length))
                 "b" -> move((pos - 1).coerceAtLeast(0))
                 "a" -> move(TextOps.lineStart(s, pos))
