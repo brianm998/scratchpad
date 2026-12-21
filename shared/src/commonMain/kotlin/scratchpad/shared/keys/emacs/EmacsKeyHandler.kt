@@ -1,6 +1,7 @@
 package scratchpad.shared.keys.emacs
 
 import scratchpad.shared.keys.ClipboardPort
+import scratchpad.shared.keys.DEFAULT_PAGE_LINES
 import scratchpad.shared.keys.EditorText
 import scratchpad.shared.keys.FieldKind
 import scratchpad.shared.keys.KeyEffect
@@ -77,6 +78,33 @@ object EmacsKeyHandler : KeyHandler {
 
         fun move(to: Int, goal: Int? = null) =
             KeyResult(EditorText(s, to), keep.copy(goalColumn = goal), true)
+
+        /** C-v / M-v: about a screenful down or up, two lines of overlap, edge of the text at the last page. */
+        fun page(dir: Int): KeyResult {
+            val visual = text.visual
+            val edge = if (dir > 0) s.length else 0
+            if (visual == null) {
+                var cur = pos
+                val col = st.goalColumn ?: (pos - TextOps.lineStart(s, pos))
+                repeat(DEFAULT_PAGE_LINES) {
+                    if (cur != edge) {
+                        val next = if (dir > 0) TextOps.lineDown(s, cur, col) else TextOps.lineUp(s, cur, col)
+                        cur = if (next == cur) edge else next
+                    }
+                }
+                return move(cur, col)
+            }
+            var cur = pos
+            var goal = st.goalColumn
+            repeat(maxOf(1, visual.pageLines - 2)) {
+                if (cur != edge) {
+                    val (to, gx) = visual.moveVertical(cur, dir, goal)
+                    goal = gx
+                    cur = if (to == cur) edge else to
+                }
+            }
+            return move(cur, goal)
+        }
 
         fun edit(newText: String, cursor: Int) =
             KeyResult(EditorText(newText, cursor), base.copy(undo = st.undo.push(text)), true)
@@ -237,6 +265,7 @@ object EmacsKeyHandler : KeyHandler {
                 input.key == "c" -> caseWord(::capitalize)
                 ch == '<' || (input.key == "," && input.shift) -> move(0)
                 ch == '>' || (input.key == "." && input.shift) -> move(s.length)
+                input.key == "v" -> if (field == FieldKind.TITLE) KeyResult(text, keep, true) else page(-1)
                 input.key == "w" -> copyRegion()
                 input.key == "y" -> yankPop()
                 input.key == "t" -> transposeWords()
@@ -288,6 +317,10 @@ object EmacsKeyHandler : KeyHandler {
                         val col = st.goalColumn ?: (pos - TextOps.lineStart(s, pos))
                         move(if (dir > 0) TextOps.lineDown(s, pos, col) else TextOps.lineUp(s, pos, col), col)
                     }
+                }
+                "v" -> {
+                    if (field == FieldKind.TITLE) return KeyResult(text, keep, true)
+                    page(1)
                 }
                 "d" -> {
                     if (text.hasSelection) {

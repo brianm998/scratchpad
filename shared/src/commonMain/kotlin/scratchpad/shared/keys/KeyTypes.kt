@@ -30,6 +30,9 @@ data class KeyInput(
     val cmd: Boolean = false,
 )
 
+/** Page size assumed when the screen height is unknown. */
+const val DEFAULT_PAGE_LINES = 20
+
 /** Screen layout of a field, so C-n / C-p can move by wrapped (visual) line like emacs does. */
 interface VisualLines {
     /**
@@ -38,6 +41,9 @@ interface VisualLines {
      * unchanged offset on the first/last visual line.
      */
     fun moveVertical(pos: Int, dir: Int, goalX: Int?): Pair<Int, Int>
+
+    /** Number of visual lines visible at once, for C-v / M-v. */
+    val pageLines: Int get() = DEFAULT_PAGE_LINES
 }
 
 /** Text of a field with its selection; [selectionStart] == [selectionEnd] is a cursor. */
