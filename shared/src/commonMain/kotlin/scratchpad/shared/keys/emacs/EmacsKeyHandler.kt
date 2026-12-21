@@ -31,6 +31,11 @@ data class EmacsState(
     val yankStart: Int? = null,
     val yankEnd: Int = 0,
     val yankIndex: Int = 0,
+    /** Pending numeric prefix magnitude (C-u / M-digit), null when none is pending. */
+    val count: Int? = null,
+    val countNegative: Boolean = false,
+    /** True once explicit digits were entered (C-u then multiplies no more). */
+    val countDigits: Boolean = false,
 ) : ModeState {
     override fun markAnchor(): Int? = mark
 }
@@ -64,12 +69,62 @@ object EmacsKeyHandler : KeyHandler {
         clipboard: ClipboardPort,
     ): KeyResult {
         val st = state as? EmacsState ?: EmacsState()
+        if (input.key in MODIFIER_KEYS) return KeyResult(text, state, false)
+        if (st.prefix == null && !input.cmd) {
+            val pending = st.count != null
+            val digit = input.key.singleOrNull()?.takeIf { it in '0'..'9' && !input.shift && !input.ctrl }
+            val isMinus = input.key == "-" && !input.shift && input.char != '_'
+            fun keepWith(c: Int, neg: Boolean, digits: Boolean) =
+                KeyResult(
+                    text,
+                    st.copy(
+                        killText = null, typing = false, yankStart = null,
+                        count = c, countNegative = neg, countDigits = digits,
+                    ),
+                    true,
+                )
+            fun extend(d: Int): KeyResult {
+                val cur = if (st.countDigits) st.count!! else 0
+                return keepWith((cur * 10 + d).coerceAtMost(1_000_000), st.countNegative, true)
+            }
+            when {
+                input.ctrl && !input.alt && input.key == "u" ->
+                    return if (!pending) keepWith(4, false, false)
+                    else if (st.countDigits) keepWith(st.count!!, st.countNegative, true)
+                    else keepWith((st.count!! * 4).coerceAtMost(1_000_000), st.countNegative, false)
+                digit != null && input.alt && !input.ctrl -> return extend(digit - '0')
+                digit != null && pending && !input.alt -> return extend(digit - '0')
+                isMinus && input.alt && !input.ctrl ->
+                    return if (pending && !st.countDigits) keepWith(st.count!!, !st.countNegative, false)
+                    else if (!pending) keepWith(1, true, false)
+                    else return handleKey(state, input, text, field, clipboard, 1)
+                isMinus && pending && !st.countDigits && !input.alt && !input.ctrl ->
+                    return keepWith(st.count!!, !st.countNegative, false)
+            }
+            if (pending) {
+                val n = if (st.countNegative) -st.count!! else st.count!!
+                return handleKey(state, input, text, field, clipboard, n)
+            }
+        }
+        return handleKey(state, input, text, field, clipboard, 1)
+    }
+
+    private fun handleKey(
+        state: ModeState,
+        input: KeyInput,
+        text: EditorText,
+        field: FieldKind,
+        clipboard: ClipboardPort,
+        n: Int,
+    ): KeyResult {
+        val st = state as? EmacsState ?: EmacsState()
         val s = text.text
         val pos = text.cursor
 
         val mark = st.mark
         // Everything transient is cleared; the undo stack and kill ring survive.
-        val base = st.copy(killText = null, goalColumn = null, mark = null, typing = false, prefix = null, yankStart = null)
+        val base = st.copy(killText = null, goalColumn = null, mark = null, typing = false, prefix = null, yankStart = null,
+            count = null, countNegative = false, countDigits = false)
         val keep = base.copy(mark = mark)
 
         fun ring(piece: String, append: Boolean): List<String> =
@@ -205,7 +260,33 @@ object EmacsKeyHandler : KeyHandler {
             )
         }
 
-        if (input.key in MODIFIER_KEYS) return KeyResult(text, state, false)
+        fun words(forward: Boolean): KeyResult {
+            var cur = pos
+            val fwd = forward == (n >= 0)
+            repeat(kotlin.math.abs(n)) {
+                cur = if (fwd) TextOps.emacsWordForward(s, cur) else TextOps.emacsWordBackward(s, cur)
+            }
+            return move(cur)
+        }
+
+        fun lines(down: Boolean): KeyResult {
+            val dir = if (down == (n >= 0)) 1 else -1
+            val visual = text.visual
+            var cur = pos
+            var goal = st.goalColumn
+            if (visual != null) {
+                repeat(kotlin.math.abs(n)) {
+                    val (to, gx) = visual.moveVertical(cur, dir, goal)
+                    cur = to; goal = gx
+                }
+                return move(cur, goal)
+            }
+            val col = goal ?: (pos - TextOps.lineStart(s, pos))
+            repeat(kotlin.math.abs(n)) {
+                cur = if (dir > 0) TextOps.lineDown(s, cur, col) else TextOps.lineUp(s, cur, col)
+            }
+            return move(cur, col)
+        }
 
         // Second key of a C-x or M-z sequence.
         when (st.prefix) {
@@ -253,8 +334,8 @@ object EmacsKeyHandler : KeyHandler {
         if (input.alt && !input.ctrl) {
             val ch = input.char
             return when {
-                input.key == "f" || input.key == Keys.RIGHT -> move(TextOps.emacsWordForward(s, pos))
-                input.key == "b" || input.key == Keys.LEFT -> move(TextOps.emacsWordBackward(s, pos))
+                input.key == "f" || input.key == Keys.RIGHT -> words(true)
+                input.key == "b" || input.key == Keys.LEFT -> words(false)
                 input.key == "a" -> move(TextOps.sentenceStart(s, pos))
                 input.key == "e" -> move(TextOps.sentenceEnd(s, pos))
                 input.key == "m" -> move(TextOps.lineIndentEnd(s, pos))
@@ -302,21 +383,13 @@ object EmacsKeyHandler : KeyHandler {
                 Keys.LEFT -> move(TextOps.emacsWordBackward(s, pos))
                 Keys.HOME -> move(0)
                 Keys.END -> move(s.length)
-                "f" -> move((pos + 1).coerceAtMost(s.length))
-                "b" -> move((pos - 1).coerceAtLeast(0))
+                "f" -> move((pos.toLong() + n).coerceIn(0, s.length.toLong()).toInt())
+                "b" -> move((pos.toLong() - n).coerceIn(0, s.length.toLong()).toInt())
                 "a" -> move(TextOps.lineStart(s, pos))
                 "e" -> move(TextOps.lineEnd(s, pos))
                 "n", "p" -> {
                     if (field == FieldKind.TITLE) return KeyResult(text, keep, true)
-                    val dir = if (input.key == "n") 1 else -1
-                    val visual = text.visual
-                    if (visual != null) {
-                        val (to, gx) = visual.moveVertical(pos, dir, st.goalColumn)
-                        move(to, gx)
-                    } else {
-                        val col = st.goalColumn ?: (pos - TextOps.lineStart(s, pos))
-                        move(if (dir > 0) TextOps.lineDown(s, pos, col) else TextOps.lineUp(s, pos, col), col)
-                    }
+                    lines(input.key == "n")
                 }
                 "v" -> {
                     if (field == FieldKind.TITLE) return KeyResult(text, keep, true)
