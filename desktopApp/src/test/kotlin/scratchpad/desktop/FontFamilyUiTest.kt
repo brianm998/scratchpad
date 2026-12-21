@@ -55,6 +55,7 @@ class FontFamilyUiTest {
         val state = AppState(
             projects, StatusRepository(db), items, FakeClipboard(), scope, settingsRepo = settings, dataDir = dir,
         )
+        state.clickProject(project.id, toggle = false, range = false)
         setContent { App(state) }
         waitForIdle()
 
