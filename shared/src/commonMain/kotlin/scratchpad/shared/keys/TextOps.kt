@@ -14,6 +14,14 @@ object TextOps {
         return if (i < 0) text.length else i
     }
 
+    /** Offset of the first character of [pos]'s line that is not a space or tab (the line end if blank). */
+    fun lineIndentEnd(text: String, pos: Int): Int {
+        val end = lineEnd(text, pos)
+        var i = lineStart(text, pos)
+        while (i < end && (text[i] == ' ' || text[i] == '\t')) i++
+        return i
+    }
+
     /** Moves to the previous line keeping the column; [pos] unchanged on the first line. */
     fun lineUp(text: String, pos: Int, column: Int = pos - lineStart(text, pos)): Int {
         val start = lineStart(text, pos)

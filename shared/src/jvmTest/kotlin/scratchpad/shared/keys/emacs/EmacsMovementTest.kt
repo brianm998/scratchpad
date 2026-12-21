@@ -103,4 +103,19 @@ class EmacsMovementTest {
         assertEquals("a|b", out)
         assertTrue(r.consumed)
     }
+
+    @Test fun backToIndentation() = check("    ab|c", meta("m"), "    |abc")
+    @Test fun backToIndentationTabs() = check("\t \tabc|", meta("m"), "\t \t|abc")
+    @Test fun backToIndentationUnindented() = check("ab|c", meta("m"), "|abc")
+    @Test fun backToIndentationBlank() = check("  | ", meta("m"), "   |")
+    @Test fun backToIndentationEmpty() = check("|", meta("m"), "|")
+    @Test fun backToIndentationAlreadyPast() = check("  a|bc", meta("m"), "  |abc")
+    @Test fun backToIndentationBeforeIndent() = check("| a", meta("m"), " |a")
+    @Test fun backToIndentationMultiline() = check("  one\n    tw|o\n  three", meta("m"), "  one\n    |two\n  three")
+    @Test fun backToIndentationFirstOfSeveral() = check("  o|ne\n    two", meta("m"), "  |one\n    two")
+    @Test fun backToIndentationKeepsMark() {
+        val (out, r) = run("  ab|c", meta("m"), state = EmacsState(mark = 0))
+        assertEquals("  |abc", out)
+        assertEquals(0, r.modeState.markAnchor())
+    }
 }
