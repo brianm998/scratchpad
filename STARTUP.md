@@ -140,8 +140,11 @@ mark done.
   restored on back/forward);
   body below filling the rest. Changes autosave (debounced ~500 ms and on
   leaving the view).
-- *Settings view*: editing mode (Platform native / Emacs / Vi), manage
-  statuses (add, rename, delete user statuses), show data folder.
+- *Settings view*: editing mode (Platform native / Emacs / Vi), Font family
+  (a dropdown: "Default (monospace)", then installed monospace families, then
+  all other installed families) and Font size (a number field plus − / + and
+  Reset buttons, 8-48, with a live preview line), manage statuses (add,
+  rename, delete user statuses), show data folder.
 
 **Buttons**
 
@@ -170,6 +173,12 @@ mark done.
   projects are skipped.
 - The stack (capped at 200 entries) and position persist in SQLite, so the
   app reopens where it was left.
+
+**Font shortcuts**
+
+- Cmd - / Cmd + (macOS) and Ctrl - / Ctrl + (Windows/Linux) make the font
+  smaller / bigger by 1 (`=` and the numpad keys also work); Cmd-0 / Ctrl-0
+  resets to the default size. They work in all three editing modes.
 
 **Editing modes** (apply to both the title and body fields)
 
@@ -247,6 +256,10 @@ still work as app shortcuts in native mode and outside a text field).
   M2: emacs/vi modes + settings; M3: Share + packaging.
 - **Default editing mode** → Platform native.
 - **Repository** → GitHub, public, `brianm998/scratchpad`, base branch `main`.
+- **Font** → The platform monospace by default (Menlo on macOS, Consolas on
+  Windows, DejaVu Sans Mono on Linux, else the generic monospace family); one
+  family for the whole app; size 8-48, default 14, scaled through the
+  density font scale. The choice persists in settings.
 - **Automated UI tests** → Offscreen Compose UI tests only; nothing is
   shown on the Mac's screen during automated runs.
 
@@ -317,6 +330,11 @@ Acceptance criteria:
   counts, operator + motion, visual mode, undo/redo and `.`, each covered by a
   `KeyHandler` unit test; the mode indicator shows the current vi mode.
 - App shortcuts (navigation, Copy) still work in all three modes.
+- Settings has a Font family choice (default platform monospace) and a Font
+  size control (8-48, default 14); both persist and apply immediately to the
+  whole app.
+- Cmd -/+ (macOS) or Ctrl -/+ (Windows/Linux) change the font size and
+  Cmd/Ctrl-0 resets it, in all three editing modes.
 
 ### Milestone 3 — Share and packaging
 
