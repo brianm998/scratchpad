@@ -96,6 +96,9 @@ class AppState(
         override fun write(text: String) = clipboard.setText(text)
     }
 
+    /** The chosen font family and size. */
+    val fonts = scratchpad.desktop.ui.FontState(settingsRepo)
+
     private val _editingMode = MutableStateFlow(settingsRepo?.editingMode() ?: EditingMode.NATIVE)
 
     /** The chosen editing mode; text fields read this and switch immediately. */
