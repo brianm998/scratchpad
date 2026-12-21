@@ -172,7 +172,7 @@ class EmacsArrowClusterTest {
         assertEquals("abc|", run("a|bc", KeyInput(Keys.END), state = withMark).first)
         assertEquals("|abc", run("a|bc", KeyInput(Keys.HOME), state = withMark).first)
         assertEquals("ab|c", run("a|bc", KeyInput(Keys.RIGHT), state = withMark).first)
-        assertEquals("ab\nc|d", run("a|b\ncd", KeyInput(Keys.DOWN), state = withMark))
+        assertEquals("ab\nc|d", run("a|b\ncd", KeyInput(Keys.DOWN), state = withMark).first)
         assertEquals("a|b\ncd", run("ab\nc|d", KeyInput(Keys.UP), state = withMark).first)
     }
 
