@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -71,6 +72,7 @@ fun ModalTextField(
     var modeState by remember(handler) { mutableStateOf(handler.initialState(field, isNewItem)) }
     val highlight = REGION_COLOR
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var viewportHeight by remember { mutableStateOf(0) }
     val interaction = remember { MutableInteractionSource() }
     val mac = scratchpad.desktop.platform.LocalMac.current
     var focused by remember { mutableStateOf(false) }
@@ -110,14 +112,14 @@ fun ModalTextField(
                     placeholder = placeholder,
                 )
             },
-            modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = TextFieldDefaults.MinHeight).onFocusChanged { focused = it.isFocused; fieldFocus.focused = it.isFocused }.then(if (fillHeight) Modifier.weight(1f) else Modifier)
+            modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = TextFieldDefaults.MinHeight).onSizeChanged { viewportHeight = it.height }.onFocusChanged { focused = it.isFocused; fieldFocus.focused = it.isFocused }.then(if (fillHeight) Modifier.weight(1f) else Modifier)
                 .onPreviewKeyEvent { e ->
                 val owns = fieldFocus.modeOwnsCtrl
                 if (!isAppShortcut(e, mac, owns) && isStrayControlChar(e.type, e.isCtrlPressed)) return@onPreviewKeyEvent true
                 if (e.type != KeyEventType.KeyDown || isAppShortcut(e, mac, owns)) return@onPreviewKeyEvent false
                 val r = handler.handle(
                     modeState, e.toKeyInput(),
-                    EditorText(value.text, value.selection.start, value.selection.end, layout?.let(::LayoutLines)),
+                    EditorText(value.text, value.selection.start, value.selection.end, layout?.let { LayoutLines(it, viewportHeight) }),
                     field, clipboard,
                 )
                 modeState = r.modeState
@@ -143,7 +145,14 @@ fun ModalTextField(
 private val REGION_COLOR = Color(0xFFB3D4FC)
 
 /** [VisualLines] backed by the field's last text layout. */
-private class LayoutLines(private val layout: TextLayoutResult) : VisualLines {
+private class LayoutLines(private val layout: TextLayoutResult, private val viewportHeight: Int) : VisualLines {
+    override val pageLines: Int
+        get() {
+            val lineHeight = layout.getLineBottom(0) - layout.getLineTop(0)
+            return if (viewportHeight <= 0 || lineHeight <= 0f) super.pageLines
+            else maxOf(1, (viewportHeight / lineHeight).toInt())
+        }
+
     override fun moveVertical(pos: Int, dir: Int, goalX: Int?): Pair<Int, Int> {
         val p = pos.coerceIn(0, layout.layoutInput.text.length)
         val x = goalX ?: layout.getHorizontalPosition(p, true).toInt()

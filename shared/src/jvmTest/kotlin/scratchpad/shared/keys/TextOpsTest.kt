@@ -63,4 +63,18 @@ class TextOpsTest {
         assertEquals(2, TextOps.emacsWordBackward(s, 7))
         assertEquals(0, TextOps.emacsWordBackward(s, 2))
     }
+
+    @Test
+    fun emacsWordsApostrophe() {
+        assertEquals(5, TextOps.emacsWordForward("don't go", 0))
+        assertEquals(0, TextOps.emacsWordBackward("don't go", 5))
+        assertEquals(4, TextOps.emacsWordForward("it’s x", 0))
+        assertEquals(11, TextOps.emacsWordForward("rock'n'roll x", 0))
+        assertEquals(0, TextOps.emacsWordBackward("rock'n'roll x", 11))
+        val q = "'quoted'"
+        assertEquals(7, TextOps.emacsWordForward(q, 0))
+        assertEquals(1, TextOps.emacsWordBackward(q, 7))
+        assertEquals(1, TextOps.emacsWordForward("'", 0))
+        assertEquals(0, TextOps.emacsWordBackward("'", 1))
+    }
 }
