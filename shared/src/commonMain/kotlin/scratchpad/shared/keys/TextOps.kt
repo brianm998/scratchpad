@@ -175,4 +175,58 @@ object TextOps {
         while (i > 0 && isEmacsWordAt(text, i - 1)) i--
         return i
     }
+
+    private fun closerFor(c: Char): Char? = when (c) { '(' -> ')'; '[' -> ']'; '{' -> '}'; '"' -> '"'; else -> null }
+    private fun openerFor(c: Char): Char? = when (c) { ')' -> '('; ']' -> '['; '}' -> '{'; '"' -> '"'; else -> null }
+
+    /** Emacs `C-M-f`: over the next balanced expression (bracket, quote, word or single character). */
+    fun sexpForward(text: String, pos: Int): Int {
+        val n = text.length
+        var i = pos
+        while (i < n && text[i].isWhitespace()) i++
+        if (i >= n) return n
+        val c = text[i]
+        val close = closerFor(c)
+        if (close != null) {
+            if (c == '"') {
+                val j = text.indexOf('"', i + 1)
+                return if (j < 0) n else j + 1
+            }
+            var depth = 0
+            var j = i
+            while (j < n) {
+                if (text[j] == c) depth++ else if (text[j] == close) depth--
+                j++
+                if (depth == 0) return j
+            }
+            return n
+        }
+        if (isEmacsWordAt(text, i)) return emacsWordForward(text, i)
+        return i + 1
+    }
+
+    /** Emacs `C-M-b`: over the previous balanced expression. */
+    fun sexpBackward(text: String, pos: Int): Int {
+        var i = pos.coerceIn(0, text.length)
+        while (i > 0 && text[i - 1].isWhitespace()) i--
+        if (i <= 0) return 0
+        val c = text[i - 1]
+        val open = openerFor(c)
+        if (open != null) {
+            if (c == '"') {
+                val j = text.lastIndexOf('"', i - 2)
+                return if (j < 0) 0 else j
+            }
+            var depth = 0
+            var j = i
+            while (j > 0) {
+                j--
+                if (text[j] == c) depth++ else if (text[j] == open) depth--
+                if (depth == 0) return j
+            }
+            return 0
+        }
+        if (isEmacsWordAt(text, i - 1)) return emacsWordBackward(text, i)
+        return i - 1
+    }
 }

@@ -331,6 +331,14 @@ object EmacsKeyHandler : KeyHandler {
             if (equiv != null) return handle(state, KeyInput(equiv, null, ctrl = true), text, field, clipboard)
         }
 
+        if (input.ctrl && input.alt && (input.key == "f" || input.key == "b")) {
+            val fwd = (input.key == "f") == (n >= 0)
+            var cur = pos
+            repeat(kotlin.math.abs(n)) {
+                cur = if (fwd) TextOps.sexpForward(s, cur) else TextOps.sexpBackward(s, cur)
+            }
+            return move(cur)
+        }
         if (input.alt && !input.ctrl) {
             val ch = input.char
             return when {
