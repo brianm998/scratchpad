@@ -61,7 +61,7 @@ class FontFamilyUiTest {
 
         // Unknown stored family falls back to the default.
         val default = state.fonts.family.value
-        assertEquals(default, family(onNodeWithTag("item-title-${item.id}")))
+        assertEquals(default, family(onNodeWithTag("item-title-${item.id}", useUnmergedTree = true)))
 
         state.newItem(project.id)
         waitForIdle()
