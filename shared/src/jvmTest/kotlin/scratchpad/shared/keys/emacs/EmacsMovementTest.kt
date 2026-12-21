@@ -119,3 +119,71 @@ class EmacsMovementTest {
         assertEquals(0, r.modeState.markAnchor())
     }
 }
+
+class EmacsArrowClusterTest {
+    private val withMark = EmacsState(mark = 0)
+
+    private fun check(before: String, input: KeyInput, after: String) {
+        val (out, r) = run(before, input)
+        assertEquals(after, out)
+        assertTrue(r.consumed)
+    }
+
+    @Test fun metaArrowsMoveByWord() {
+        check("foo ba|r baz", meta(Keys.LEFT), "foo |bar baz")
+        check("foo ba|r baz", meta(Keys.RIGHT), "foo bar| baz")
+    }
+
+    @Test fun ctrlArrowsMoveByWord() {
+        check("foo ba|r baz", ctrl(Keys.LEFT), "foo |bar baz")
+        check("foo ba|r baz", ctrl(Keys.RIGHT), "foo bar| baz")
+    }
+
+    @Test fun wordArrowsAgreeWithMetaFB() {
+        val s = "a.b, (foo-bar) 'baz'"
+        for (i in 0..s.length) {
+            val t = s.substring(0, i) + "|" + s.substring(i)
+            assertEquals(run(t, meta("b")).first, run(t, meta(Keys.LEFT)).first)
+            assertEquals(run(t, meta("f")).first, run(t, meta(Keys.RIGHT)).first)
+            assertEquals(run(t, meta("b")).first, run(t, ctrl(Keys.LEFT)).first)
+            assertEquals(run(t, meta("f")).first, run(t, ctrl(Keys.RIGHT)).first)
+        }
+    }
+
+    @Test fun ctrlHomeEnd() {
+        check("ab\nc|d\nef", ctrl(Keys.HOME), "|ab\ncd\nef")
+        check("ab\nc|d\nef", ctrl(Keys.END), "ab\ncd\nef|")
+    }
+
+    @Test fun plainArrowsNativeWithoutMark() {
+        for (k in listOf(Keys.LEFT, Keys.RIGHT, Keys.UP, Keys.DOWN, Keys.HOME, Keys.END)) {
+            val (t, r) = run("ab|c", KeyInput(k))
+            assertEquals("ab|c", t)
+            assertEquals(false, r.consumed)
+        }
+    }
+
+    @Test fun plainArrowsWithMarkMoveAndKeepMark() {
+        val (t, r) = run("ab|c", KeyInput(Keys.LEFT), state = withMark)
+        assertEquals("a|bc", t)
+        assertEquals(true, r.consumed)
+        assertEquals(0, (r.modeState as EmacsState).mark)
+        assertEquals("abc|", run("ab|c", KeyInput(Keys.RIGHT), state = withMark).first)
+        assertEquals("abc|", run("a|bc", KeyInput(Keys.END), state = withMark).first)
+        assertEquals("|abc", run("a|bc", KeyInput(Keys.HOME), state = withMark).first)
+        assertEquals("ab|c", run("a|bc", KeyInput(Keys.RIGHT), state = withMark).first)
+        assertEquals("ab\nc|d", run("a|b\ncd", KeyInput(Keys.DOWN), state = withMark).first)
+        assertEquals("a|b\ncd", run("ab\nc|d", KeyInput(Keys.UP), state = withMark).first)
+    }
+
+    @Test fun shiftArrowsStayNativeWithMark() {
+        val (_, r) = run("ab|c", KeyInput(Keys.LEFT, shift = true), state = withMark)
+        assertEquals(false, r.consumed)
+    }
+
+    @Test fun upDownInTitleAreNoOpWithMark() {
+        val (t, r) = run("ab|c", KeyInput(Keys.DOWN), FieldKind.TITLE, withMark)
+        assertEquals("ab|c", t)
+        assertEquals(true, r.consumed)
+    }
+}

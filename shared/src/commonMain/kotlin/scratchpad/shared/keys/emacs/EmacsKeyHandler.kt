@@ -208,11 +208,25 @@ object EmacsKeyHandler : KeyHandler {
         val passthrough = KeyResult(text, keep.copy(typing = plainChar && st.typing), false)
         if (input.cmd) return KeyResult(text, keep, false)
 
+        // With a mark active, plain arrow keys act as C-b C-f C-p C-n C-a C-e so the region extends.
+        if (mark != null && !input.ctrl && !input.alt && !input.shift) {
+            val equiv = when (input.key) {
+                Keys.LEFT -> "b"
+                Keys.RIGHT -> "f"
+                Keys.UP -> "p"
+                Keys.DOWN -> "n"
+                Keys.HOME -> "a"
+                Keys.END -> "e"
+                else -> null
+            }
+            if (equiv != null) return handle(state, KeyInput(equiv, null, ctrl = true), text, field, clipboard)
+        }
+
         if (input.alt && !input.ctrl) {
             val ch = input.char
             return when {
-                input.key == "f" -> move(TextOps.emacsWordForward(s, pos))
-                input.key == "b" -> move(TextOps.emacsWordBackward(s, pos))
+                input.key == "f" || input.key == Keys.RIGHT -> move(TextOps.emacsWordForward(s, pos))
+                input.key == "b" || input.key == Keys.LEFT -> move(TextOps.emacsWordBackward(s, pos))
                 input.key == "a" -> move(TextOps.sentenceStart(s, pos))
                 input.key == "e" -> move(TextOps.sentenceEnd(s, pos))
                 input.key == "m" -> move(TextOps.lineIndentEnd(s, pos))
@@ -255,6 +269,10 @@ object EmacsKeyHandler : KeyHandler {
                 }
                 "w" -> killRegion()
                 "y" -> yank()
+                Keys.RIGHT -> move(TextOps.emacsWordForward(s, pos))
+                Keys.LEFT -> move(TextOps.emacsWordBackward(s, pos))
+                Keys.HOME -> move(0)
+                Keys.END -> move(s.length)
                 "f" -> move((pos + 1).coerceAtMost(s.length))
                 "b" -> move((pos - 1).coerceAtLeast(0))
                 "a" -> move(TextOps.lineStart(s, pos))
