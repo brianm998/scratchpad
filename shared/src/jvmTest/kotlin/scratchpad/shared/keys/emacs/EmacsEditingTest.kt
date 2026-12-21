@@ -56,4 +56,15 @@ class EmacsEditingTest {
     @Test fun metaU() = check("|foo bar", meta("u"), "FOO| bar")
     @Test fun metaL() = check("|FOO bar", meta("l"), "foo| bar")
     @Test fun metaC() = check("|fOO bar", meta("c"), "Foo| bar")
+    @Test fun metaCApostrophe() = check("|don't go", meta("c"), "Don't| go")
+    @Test fun metaDApostrophe() {
+        val (out, r) = run("|don't go", meta("d"))
+        assertEquals("| go", out)
+        assertEquals("don't", clip(r))
+    }
+    @Test fun metaBackspaceApostrophe() {
+        val (out, r) = run("go don't|", KeyInput(Keys.BACKSPACE, null, alt = true))
+        assertEquals("go |", out)
+        assertEquals("don't", clip(r))
+    }
 }

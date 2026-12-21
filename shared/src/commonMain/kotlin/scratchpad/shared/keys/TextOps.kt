@@ -149,20 +149,30 @@ object TextOps {
 
     private fun isEmacsWord(c: Char) = c.isLetterOrDigit()
 
+    private fun isApostrophe(c: Char) = c == '\'' || c == '’'
+
+    /** True when the char at [i] is a word char, or an apostrophe between two word chars. */
+    private fun isEmacsWordAt(text: String, i: Int): Boolean {
+        val c = text[i]
+        if (isEmacsWord(c)) return true
+        return isApostrophe(c) && i > 0 && i + 1 < text.length &&
+            isEmacsWord(text[i - 1]) && isEmacsWord(text[i + 1])
+    }
+
     /** Emacs `M-f`: end of the next word. */
     fun emacsWordForward(text: String, pos: Int): Int {
         var i = pos
         val n = text.length
-        while (i < n && !isEmacsWord(text[i])) i++
-        while (i < n && isEmacsWord(text[i])) i++
+        while (i < n && !isEmacsWordAt(text, i)) i++
+        while (i < n && isEmacsWordAt(text, i)) i++
         return i
     }
 
     /** Emacs `M-b`: start of the previous word. */
     fun emacsWordBackward(text: String, pos: Int): Int {
         var i = pos
-        while (i > 0 && !isEmacsWord(text[i - 1])) i--
-        while (i > 0 && isEmacsWord(text[i - 1])) i--
+        while (i > 0 && !isEmacsWordAt(text, i - 1)) i--
+        while (i > 0 && isEmacsWordAt(text, i - 1)) i--
         return i
     }
 }
