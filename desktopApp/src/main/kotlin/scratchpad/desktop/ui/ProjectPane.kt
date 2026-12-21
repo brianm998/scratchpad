@@ -93,7 +93,7 @@ fun ProjectPane(state: AppState, modifier: Modifier = Modifier) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(summary.project.name, modifier = Modifier.weight(1f))
-                    Text(summary.itemCount.toString(), modifier = Modifier.testTag("project-count-$id"))
+                    Text(summary.itemCount.toString(), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp).testTag("project-count-$id"))
                 }
             }
         }
