@@ -46,7 +46,6 @@ class EmacsPageScrollUiTest {
         state.openItem(item.id)
         waitForIdle()
         onNodeWithTag("edit-body").performClick()
-        onNodeWithTag("edit-body").performKeyInput { pressKey(Key.MoveHome, 0) }
         onNodeWithTag("edit-body").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.A) } }
         waitForIdle()
         val start = state.editSource!!.body.selection.start
