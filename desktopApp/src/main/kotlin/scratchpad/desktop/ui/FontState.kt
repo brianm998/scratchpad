@@ -82,6 +82,12 @@ class FontState(
         _size.value = v
     }
 
+    fun bigger() = setSize(FontSize.bigger(_size.value))
+
+    fun smaller() = setSize(FontSize.smaller(_size.value))
+
+    fun reset() = setSize(FontSize.reset())
+
     private fun resolve(stored: String): FontFamily {
         val name = resolveFamilyName(stored, installed.families, defaults) ?: return FontFamily.Monospace
         return loader(name) ?: FontFamily.Monospace

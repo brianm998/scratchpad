@@ -3,11 +3,13 @@ package scratchpad.desktop.ui
 import scratchpad.desktop.platform.ShareAnchor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -37,7 +39,7 @@ fun ItemRowView(
 ) {
     val item = row.item
     Row(
-        modifier.fillMaxWidth().height(52.dp).clickable(onClick = onOpen).testTag("item-row-${item.id}"),
+        modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 52.dp).clickable(onClick = onOpen).testTag("item-row-${item.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Spacer(
