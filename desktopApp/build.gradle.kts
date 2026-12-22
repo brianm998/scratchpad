@@ -44,7 +44,12 @@ compose.desktop {
 
             macOS {
                 bundleID = "io.github.brianm998.scratchpad"
+                dockName = "ScratchPad"
                 iconFile.set(project.file("icons/icon.icns"))
+                infoPlist {
+                    // jpackage writes no display name, and dockName only sets CFBundleName.
+                    extraKeysRawXml = "<key>CFBundleDisplayName</key><string>ScratchPad</string>"
+                }
             }
             windows {
                 menu = true
