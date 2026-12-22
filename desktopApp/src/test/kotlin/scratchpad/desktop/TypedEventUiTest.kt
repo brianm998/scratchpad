@@ -176,7 +176,9 @@ class TypedEventUiTest {
         for ((tag, text) in listOf("edit-title" to "Title", "edit-body" to "abc")) {
             focus(tag, 1)
             h(tag)
-            state.check(tag, text, 0)
+            assertEquals(text, state.text(tag).text, tag)
+            // The vi block cursor is a selection of the character it sits on.
+            assertEquals(TextRange(0, 1), state.text(tag).selection, tag)
             x(tag)
             assertEquals(text.drop(1), state.text(tag).text, tag)
         }
