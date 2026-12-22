@@ -4,6 +4,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
 import kotlinx.coroutines.CoroutineScope
@@ -61,11 +62,11 @@ class FontSettingsUiTest {
 
         val family = state.fonts.installed.families.first()
         onNodeWithTag("font-family").performClick()
-        onNodeWithTag("font-family-option-$family").performClick()
+        onNodeWithTag("font-family-option-$family").performScrollTo().performClick()
         waitForIdle()
         assertEquals(family, settings.fontFamily())
         onNodeWithTag("font-family").performClick()
-        onNodeWithTag("font-family-default").performClick()
+        onNodeWithTag("font-family-default").performScrollTo().performClick()
         waitForIdle()
         assertEquals("", settings.fontFamily())
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
