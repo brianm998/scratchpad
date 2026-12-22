@@ -67,4 +67,31 @@ class EmacsEditingTest {
         assertEquals("go |", out)
         assertEquals("don't", clip(r))
     }
+
+    private val shiftEnter = KeyInput(Keys.ENTER, null, shift = true)
+
+    @Test fun shiftEnter() = check("a|bc", shiftEnter, "a\n|bc")
+    @Test fun shiftEnterReplacesSelection() {
+        val r = EmacsKeyHandler.handle(EmacsState(), shiftEnter, EditorText("abcd", 1, 3), FieldKind.BODY, noClip)
+        assertTrue(r.consumed)
+        assertEquals("a\nd", r.text.text)
+        assertEquals(2, r.text.cursor)
+    }
+    @Test fun shiftEnterInTitle() {
+        val (out, r) = run("a|bc", shiftEnter, FieldKind.TITLE)
+        assertEquals("a|bc", out)
+        assertFalse(r.consumed)
+    }
+    @Test fun undoAfterShiftEnter() {
+        val (o1, r1) = run("a|bc", shiftEnter)
+        val (o2, _) = run(o1, ctrl("/"), state = r1.modeState)
+        assertEquals("a|bc", o2)
+    }
+    @Test fun plainEnterAndShiftBackspaceLeftToTheField() {
+        for (input in listOf(KeyInput(Keys.ENTER), KeyInput(Keys.BACKSPACE), KeyInput(Keys.BACKSPACE, shift = true))) {
+            val (out, r) = run("a|bc", input)
+            assertEquals("a|bc", out)
+            assertFalse(r.consumed)
+        }
+    }
 }
