@@ -264,7 +264,7 @@ object EmacsKeyHandler : KeyHandler {
             var cur = pos
             val fwd = forward == (n >= 0)
             repeat(kotlin.math.abs(n)) {
-                cur = if (fwd) TextOps.emacsWordForward(s, cur) else TextOps.emacsWordBackward(s, cur)
+                cur = if (fwd) TextOps.spaceWordForward(s, cur) else TextOps.spaceWordBackward(s, cur)
             }
             return move(cur)
         }
