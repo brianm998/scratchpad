@@ -116,15 +116,22 @@ fun ModalTextField(
             },
             modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = TextFieldDefaults.MinHeight).onSizeChanged { viewportHeight = it.height }.onFocusChanged { focused = it.isFocused; fieldFocus.focused = it.isFocused }.then(if (fillHeight) Modifier.weight(1f) else Modifier)
                 .onPreviewKeyEvent { e ->
+                val typed = fieldFocus.typedEvents
+                if (typed.swallows(e.type)) return@onPreviewKeyEvent true
                 val owns = fieldFocus.modeOwnsCtrl
                 if (!isAppShortcut(e, mac, owns) && isStrayControlChar(e.type, e.isCtrlPressed)) return@onPreviewKeyEvent true
-                if (e.type != KeyEventType.KeyDown || isAppShortcut(e, mac, owns)) return@onPreviewKeyEvent false
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (isAppShortcut(e, mac, owns)) {
+                    typed.keyDown(consumedByHandler = false)
+                    return@onPreviewKeyEvent false
+                }
                 val r = handler.handle(
                     modeState, e.toKeyInput(),
                     EditorText(value.text, value.selection.start, value.selection.end, layout?.let { LayoutLines(it, viewportHeight) }),
                     field, clipboard,
                 )
                 modeState = r.modeState
+                typed.keyDown(r.consumed)
                 if (!r.consumed) {
                     // Shift+Enter / Shift+Backspace: the text field binds neither, so apply them like typing.
                     val old = EditorText(value.text, value.selection.start, value.selection.end)

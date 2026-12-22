@@ -14,6 +14,9 @@ class TextFieldFocus(modeOwnsCtrl: Boolean = false) {
     var focused by mutableStateOf(false)
     var modeOwnsCtrl by mutableStateOf(modeOwnsCtrl)
 
+    /** One for all fields, see [TypedEventGuard]. */
+    val typedEvents = TypedEventGuard()
+
     val claimsCtrlNF: Boolean get() = focused && modeOwnsCtrl
 }
 

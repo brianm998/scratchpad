@@ -195,9 +195,10 @@ still work as app shortcuts in native mode and outside a text field).
 - *Platform native* (default): standard Compose text field behaviour
   (Cmd on macOS, Ctrl on Windows/Linux; Option/Ctrl word movement).
 - *Emacs* (Meta = Option on macOS, Alt elsewhere):
-  `C-f C-b C-n C-p` char/line moves; `M-f M-b` word moves (also `M-Left/Right`
-  and `C-Left/Right`; an apostrophe inside a word, as in "don't", does not
-  split it); `C-M-f C-M-b` balanced expression moves; `M-{ M-}` paragraph
+  `C-f C-b C-n C-p` char/line moves; `M-f M-b` word moves (also `M-Left/Right`),
+  where a word is anything between white space, so "foo-bar" is one;
+  `C-Left/Right` and the word commands below stop at punctuation (an
+  apostrophe inside a word, as in "don't", does not split it); `C-M-f C-M-b` balanced expression moves; `M-{ M-}` paragraph
   back/forward; `M-a M-e` sentence start/end; `C-a C-e` line
   start/end; `M-m` first non-blank of the line; `M-< M->` and `C-Home/End`
   start/end of field; `C-v M-v` page down/up; `C-u` and `M-<digit>` give a

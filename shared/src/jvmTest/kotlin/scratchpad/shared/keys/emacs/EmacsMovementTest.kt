@@ -139,14 +139,43 @@ class EmacsArrowClusterTest {
         check("foo ba|r baz", ctrl(Keys.RIGHT), "foo bar| baz")
     }
 
+    @Test fun metaWordMovesStopOnlyAtWhiteSpace() {
+        for (f in listOf("f", Keys.RIGHT)) check("|foo-bar baz", meta(f), "foo-bar| baz")
+        for (b in listOf("b", Keys.LEFT)) {
+            check("foo-bar baz|", meta(b), "foo-bar |baz")
+            check("foo-bar |baz", meta(b), "|foo-bar baz")
+        }
+    }
+
+    @Test fun metaWordMovesTakeACount() {
+        val three = EmacsState(count = 3, countDigits = true)
+        assertEquals("a.b c-d e,f| g", run("|a.b c-d e,f g", meta("f"), state = three).first)
+        assertEquals("a |b.c d-e f,g", run("a b.c d-e f,g|", meta("b"), state = three).first)
+    }
+
+    @Test fun otherWordKeysStillStopAtPunctuation() {
+        check("|foo-bar", ctrl(Keys.RIGHT), "foo|-bar")
+        check("foo-bar|", ctrl(Keys.LEFT), "foo-|bar")
+        check("|foo-bar", meta("d"), "|-bar")
+        check("foo-bar|", meta(Keys.BACKSPACE), "foo-|")
+        check("|foo-bar", meta("u"), "FOO|-bar")
+        check("|foo-bar", meta("l"), "foo|-bar")
+        check("|foo-bar", meta("c"), "Foo|-bar")
+        check("foo|-bar", meta("t"), "bar-foo|")
+    }
+
+    @Test fun markWordStillStopsAtPunctuation() {
+        val s = Session("|foo-bar")
+        s.key(KeyInput("2", '@', alt = true, shift = true))
+        assertEquals("foo", s.selected)
+    }
+
     @Test fun wordArrowsAgreeWithMetaFB() {
         val s = "a.b, (foo-bar) 'baz'"
         for (i in 0..s.length) {
             val t = s.substring(0, i) + "|" + s.substring(i)
             assertEquals(run(t, meta("b")).first, run(t, meta(Keys.LEFT)).first)
             assertEquals(run(t, meta("f")).first, run(t, meta(Keys.RIGHT)).first)
-            assertEquals(run(t, meta("b")).first, run(t, ctrl(Keys.LEFT)).first)
-            assertEquals(run(t, meta("f")).first, run(t, ctrl(Keys.RIGHT)).first)
         }
     }
 

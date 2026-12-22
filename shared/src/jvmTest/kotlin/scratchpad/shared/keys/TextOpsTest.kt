@@ -65,6 +65,17 @@ class TextOpsTest {
     }
 
     @Test
+    fun spaceWords() {
+        val s = "  foo-bar,\n\t(baz)  "
+        assertEquals(10, TextOps.spaceWordForward(s, 0))
+        assertEquals(17, TextOps.spaceWordForward(s, 10))
+        assertEquals(s.length, TextOps.spaceWordForward(s, 17))
+        assertEquals(12, TextOps.spaceWordBackward(s, s.length))
+        assertEquals(2, TextOps.spaceWordBackward(s, 12))
+        assertEquals(0, TextOps.spaceWordBackward(s, 2))
+    }
+
+    @Test
     fun emacsWordsApostrophe() {
         assertEquals(5, TextOps.emacsWordForward("don't go", 0))
         assertEquals(0, TextOps.emacsWordBackward("don't go", 5))

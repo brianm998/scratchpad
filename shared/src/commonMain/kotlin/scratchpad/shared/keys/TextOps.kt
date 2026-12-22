@@ -159,7 +159,7 @@ object TextOps {
             isEmacsWord(text[i - 1]) && isEmacsWord(text[i + 1])
     }
 
-    /** Emacs `M-f`: end of the next word. */
+    /** Emacs word end: `M-d`, `C-Right`, ... (`M-f` itself uses [spaceWordForward]). */
     fun emacsWordForward(text: String, pos: Int): Int {
         var i = pos
         val n = text.length
@@ -168,11 +168,27 @@ object TextOps {
         return i
     }
 
-    /** Emacs `M-b`: start of the previous word. */
+    /** Emacs word start: `M-Backspace`, `C-Left`, ... (`M-b` itself uses [spaceWordBackward]). */
     fun emacsWordBackward(text: String, pos: Int): Int {
         var i = pos
         while (i > 0 && !isEmacsWordAt(text, i - 1)) i--
         while (i > 0 && isEmacsWordAt(text, i - 1)) i--
+        return i
+    }
+
+    /** Emacs-mode `M-f`: end of the next run of non-white-space. */
+    fun spaceWordForward(text: String, pos: Int): Int {
+        var i = pos
+        while (i < text.length && text[i].isWhitespace()) i++
+        while (i < text.length && !text[i].isWhitespace()) i++
+        return i
+    }
+
+    /** Emacs-mode `M-b`: start of the previous run of non-white-space. */
+    fun spaceWordBackward(text: String, pos: Int): Int {
+        var i = pos
+        while (i > 0 && text[i - 1].isWhitespace()) i--
+        while (i > 0 && !text[i - 1].isWhitespace()) i--
         return i
     }
 
