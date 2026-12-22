@@ -122,7 +122,8 @@ mark done.
   bar still apply (so `done` items appear only when `done` is selected).
   Clicking a result opens the edit view; `<` returns to the results.
 - *Left pane, project list*: a scrollable project list under the search
-  box, with item counts. Click selects one;
+  box, with item counts and a "+" button on each row for a new item in that
+  project. Click selects one;
   Cmd/Ctrl-click and Shift-click select several. A "+ New project" row at the
   top opens an inline name field (Enter to create).
 - *Main pane — list view*: items of the selected projects, grouped under a
