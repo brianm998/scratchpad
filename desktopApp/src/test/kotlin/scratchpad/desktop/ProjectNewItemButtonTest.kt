@@ -33,7 +33,7 @@ class ProjectNewItemButtonTest {
         val projects = ProjectRepository(db)
         val items = ItemRepository(db)
         val a = projects.create("Alpha")
-        val b = projects.create("A project with a very long name that cannot possibly fit on one line of the pane")
+        val b = projects.create("Beta project with a very long name that cannot possibly fit on one line of the pane")
         val c = projects.create("Gamma")
         val state = AppState(projects, StatusRepository(db), items, FakeClipboard(), scope)
 
