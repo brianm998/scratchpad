@@ -429,6 +429,13 @@ object EmacsKeyHandler : KeyHandler {
             }
         }
 
+        // Shift is ignored on Enter; plain Enter stays with the text field.
+        if (input.key == Keys.ENTER && input.shift && !input.ctrl && !input.alt && field == FieldKind.BODY) {
+            val a = minOf(text.selectionStart, text.selectionEnd)
+            val b = maxOf(text.selectionStart, text.selectionEnd)
+            return edit(s.substring(0, a) + "\n" + s.substring(b), a + 1)
+        }
+
         return passthrough
     }
 }
