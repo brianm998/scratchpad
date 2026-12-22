@@ -44,6 +44,8 @@ import scratchpad.shared.keys.FieldKind
 import scratchpad.shared.keys.KeyEffect
 import scratchpad.shared.keys.KeyHandler
 import scratchpad.shared.keys.ModeState
+import scratchpad.shared.keys.shiftedKeyEdit
+import java.text.BreakIterator
 
 /**
  * Text field with a [KeyHandler] in front of it. Key presses go to the handler first;
@@ -123,7 +125,15 @@ fun ModalTextField(
                     field, clipboard,
                 )
                 modeState = r.modeState
-                if (!r.consumed) return@onPreviewKeyEvent false
+                if (!r.consumed) {
+                    // Shift+Enter / Shift+Backspace: the text field binds neither, so apply them like typing.
+                    val old = EditorText(value.text, value.selection.start, value.selection.end)
+                    val new = shiftedKeyEdit(e.toKeyInput(), old, field, ::precedingCharacterBreak)
+                        ?: return@onPreviewKeyEvent false
+                    modeState = handler.onTextChanged(modeState, old, new)
+                    onValueChange(TextFieldValue(new.text, TextRange(new.selectionStart, new.selectionEnd)))
+                    return@onPreviewKeyEvent true
+                }
                 onValueChange(
                     TextFieldValue(r.text.text, TextRange(r.text.selectionStart, r.text.selectionEnd)),
                 )
@@ -140,6 +150,13 @@ fun ModalTextField(
     }
     }
 }
+
+/** Where plain Backspace stops: the start of the character (grapheme cluster) before [index]. */
+private fun precedingCharacterBreak(text: String, index: Int): Int =
+    BreakIterator.getCharacterInstance().run {
+        setText(text)
+        preceding(index).coerceAtLeast(0)
+    }
 
 /** macOS-style selection blue, used for the emacs region. */
 private val REGION_COLOR = Color(0xFFB3D4FC)
