@@ -92,7 +92,7 @@ class EmacsIsearchUiTest {
     @Test
     fun promptAppearsUnderBodyAndTitleAndGoesAway() {
         for (mac in listOf(true, false)) withItem("Title one", "hello world", mac) { state ->
-            for ((tag, prompt) in listOf("edit-body" to "isearch-body", "edit-title" to "isearch-title")) {
+            for ((tag, prompt) in listOf("edit-body" to "isearch-prompt-body", "edit-title" to "isearch-prompt-title")) {
                 focus(tag)
                 ctrl(tag, Key.S)
                 onNodeWithTag(prompt).assertTextContains("I-search: ")
@@ -113,10 +113,10 @@ class EmacsIsearchUiTest {
         focus("edit-body")
         ctrl("edit-body", Key.S)
         press("edit-body", Key.Z)
-        onNodeWithTag("isearch-body").assertTextContains("Failing I-search: z")
+        onNodeWithTag("isearch-prompt-body").assertTextContains("Failing I-search: z")
         ctrl("edit-body", Key.G)
         ctrl("edit-body", Key.G)
-        assertEquals(0, onAllNodesWithTagCount("isearch-body"))
+        assertEquals(0, onAllNodesWithTagCount("isearch-prompt-body"))
         assertEquals("hello world", state.body().text)
     }
 
@@ -143,10 +143,10 @@ class EmacsIsearchUiTest {
         focus("edit-body")
         ctrl("edit-body", Key.S)
         press("edit-body", Key.O)
-        assertEquals(1, onAllNodesWithTagCount("isearch-body"))
+        assertEquals(1, onAllNodesWithTagCount("isearch-prompt-body"))
         onNodeWithTag("edit-body").performClick()
         waitForIdle()
-        assertEquals(0, onAllNodesWithTagCount("isearch-body"))
+        assertEquals(0, onAllNodesWithTagCount("isearch-prompt-body"))
     }
 
     @Test
@@ -154,12 +154,12 @@ class EmacsIsearchUiTest {
         focus("edit-body")
         ctrl("edit-body", Key.S)
         press("edit-body", Key.O)
-        assertEquals(1, onAllNodesWithTagCount("isearch-body"))
+        assertEquals(1, onAllNodesWithTagCount("isearch-prompt-body"))
         onNodeWithTag("edit-title").performClick()
         waitForIdle()
         onNodeWithTag("edit-title").assertIsFocused()
-        assertEquals(0, onAllNodesWithTagCount("isearch-body"))
-        assertEquals(0, onAllNodesWithTagCount("isearch-title"))
+        assertEquals(0, onAllNodesWithTagCount("isearch-prompt-body"))
+        assertEquals(0, onAllNodesWithTagCount("isearch-prompt-title"))
     }
 
     @Test
@@ -181,7 +181,7 @@ class EmacsIsearchUiTest {
             waitForIdle()
         }
         assertEquals("hello world", state.body().text)
-        onNodeWithTag("isearch-body").assertTextContains("I-search: wo")
+        onNodeWithTag("isearch-prompt-body").assertTextContains("I-search: wo")
     }
 
     @Test
@@ -190,7 +190,7 @@ class EmacsIsearchUiTest {
             onNodeWithTag("edit-body").performClick()
             ctrl("edit-body", Key.S)
             ctrl("edit-body", Key.R)
-            assertEquals(0, onAllNodesWithTagCount("isearch-body"), "$mode")
+            assertEquals(0, onAllNodesWithTagCount("isearch-prompt-body"), "$mode")
         }
     }
 }
