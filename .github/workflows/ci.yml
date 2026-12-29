@@ -55,6 +55,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Package
         run: ./gradlew :desktopApp:packageDistributionForCurrentOS
+      - name: Verify the packaged license
+        run: |
+          license=$(find desktopApp/build/compose/binaries/main/app -path '*/resources/LICENSE' -print -quit)
+          cmp LICENSE "$license"
       - name: Upload packages
         uses: actions/upload-artifact@v4
         with:

@@ -24,6 +24,13 @@ dependencies {
     testImplementation(compose.uiTest)
 }
 
+val stageLicense by tasks.registering(Sync::class) {
+    from(rootProject.file("LICENSE")) {
+        into("common")
+    }
+    into(layout.buildDirectory.dir("appResources"))
+}
+
 compose.desktop {
     application {
         mainClass = "scratchpad.desktop.MainKt"
@@ -35,6 +42,7 @@ compose.desktop {
             )
         }
         nativeDistributions {
+            appResourcesRootDir.set(layout.dir(stageLicense.map { it.destinationDir }))
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "ScratchPad"
             packageVersion = providers.gradleProperty("scratchpad.version").get()
