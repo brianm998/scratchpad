@@ -83,6 +83,14 @@ class FieldStyleUiTest {
         val title = onNodeWithTag("edit-title").captureToImage()
         val body = onNodeWithTag("edit-body").captureToImage()
         fun col(i: ImageBitmap) = (0 until 6).map { i.toPixelMap()[i.width / 2, it].toArgb().toUInt().toString(16) } + (0 until 6).map { i.toPixelMap()[it, i.height / 2].toArgb().toUInt().toString(16) }
+        val log = StringBuilder()
+        for (k in 1..3) {
+            mainClock.advanceTimeBy(1000); waitForIdle()
+            log.append("step$k title=${col(onNodeWithTag("edit-title").captureToImage())}\n")
+        }
+        onNodeWithTag("edit-body").performClick(); waitForIdle(); mainClock.advanceTimeBy(1000)
+        log.append("bodyclick title=${col(onNodeWithTag("edit-title").captureToImage())} body=${col(onNodeWithTag("edit-body").captureToImage())}\n")
+        throw AssertionError("DIAG\n$log")
         println("DIAG title=${col(title)} body=${col(body)}")
         onNodeWithTag("edit-title").assertIsFocused()
         assertEquals(FieldStyle.Container, title.fill(), "DIAG title=${col(title)} body=${col(body)}")
