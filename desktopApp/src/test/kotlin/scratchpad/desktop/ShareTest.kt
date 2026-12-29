@@ -1,5 +1,6 @@
 package scratchpad.desktop
 
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -62,14 +63,18 @@ class ShareTest {
 
     private fun tmp() = File(Files.createTempDirectory("scratchpad-share").toFile(), "out.md")
 
+    private fun ComposeUiTest.clickWhenReady(tag: String) {
+        waitUntil(timeoutMillis = 5000) { onAllNodesWithTag(tag).fetchSemanticsNodes().size == 1 }
+        onNodeWithTag(tag).performClick()
+    }
+
     @Test
     fun listEmailCallsLauncher() = runComposeUiTest {
         val f = Fixture(null)
         setContent { App(f.state) }
         f.state.clickProject(f.project.id, toggle = false, range = false)
-        waitForIdle()
-        onNodeWithTag("share-${f.item.id}").performClick()
-        onNodeWithTag("share-${f.item.id}-email").performClick()
+        clickWhenReady("share-${f.item.id}")
+        clickWhenReady("share-${f.item.id}-email")
         assertEquals(URI(ShareFormatter.mailtoUri("Plan & more", f.text)), f.mail.uri)
         f.scope.cancel()
     }
@@ -80,9 +85,8 @@ class ShareTest {
         val f = Fixture(target)
         setContent { App(f.state) }
         f.state.clickProject(f.project.id, toggle = false, range = false)
-        waitForIdle()
-        onNodeWithTag("share-${f.item.id}").performClick()
-        onNodeWithTag("share-${f.item.id}-save").performClick()
+        clickWhenReady("share-${f.item.id}")
+        clickWhenReady("share-${f.item.id}-save")
         assertEquals("Plan & more.md", f.save.suggested)
         assertEquals(f.text, target.readText())
         f.scope.cancel()
@@ -94,12 +98,11 @@ class ShareTest {
         val f = Fixture(target)
         setContent { App(f.state) }
         f.state.openItem(f.item.id)
-        waitForIdle()
-        onNodeWithTag("edit-share").performClick()
-        onNodeWithTag("edit-share-email").performClick()
+        clickWhenReady("edit-share")
+        clickWhenReady("edit-share-email")
         assertEquals(URI(ShareFormatter.mailtoUri("Plan & more", f.text)), f.mail.uri)
-        onNodeWithTag("edit-share").performClick()
-        onNodeWithTag("edit-share-save").performClick()
+        clickWhenReady("edit-share")
+        clickWhenReady("edit-share-save")
         assertEquals(f.text, target.readText())
         f.scope.cancel()
     }
@@ -117,8 +120,7 @@ class ShareTest {
         val f = Fixture(null)
         setContent { App(f.state) }
         f.state.clickProject(f.project.id, toggle = false, range = false)
-        waitForIdle()
-        onNodeWithTag("share-${f.item.id}").performClick()
+        clickWhenReady("share-${f.item.id}")
         onAllNodesWithTag("share-${f.item.id}-more").assertCountEquals(0)
         f.scope.cancel()
     }
@@ -129,9 +131,8 @@ class ShareTest {
         val f = Fixture(null, picker)
         setContent { App(f.state) }
         f.state.clickProject(f.project.id, toggle = false, range = false)
-        waitForIdle()
-        onNodeWithTag("share-${f.item.id}").performClick()
-        onNodeWithTag("share-${f.item.id}-more").performClick()
+        clickWhenReady("share-${f.item.id}")
+        clickWhenReady("share-${f.item.id}-more")
         assertEquals(f.text, picker.text)
         assertEquals(listOf("/tmp/a.png"), picker.paths)
         f.scope.cancel()
