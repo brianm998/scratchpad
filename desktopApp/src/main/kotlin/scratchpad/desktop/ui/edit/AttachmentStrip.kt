@@ -30,12 +30,29 @@ fun AttachmentStrip(app: AppState, itemId: Long, modifier: Modifier = Modifier) 
             ContextMenuArea(items = {
                 listOf(
                     ContextMenuItem("Open") { app.openAttachment(a) },
+                    ContextMenuItem("Move to note…") { app.attachmentMove.request(a) },
                     ContextMenuItem("Delete") { pendingDelete = a },
                 )
             }) {
                 AttachmentIcon(a, app.attachmentFile(a), onOpen = { app.openAttachment(a) })
             }
         }
+    }
+    val moving by app.attachmentMove.pending.collectAsState()
+    moving?.takeIf { it.itemId == itemId }?.let {
+        val targets = remember(it) { app.attachmentMove.targets() }
+        MoveAttachmentDialog(targets, app.attachmentMove::confirm, app.attachmentMove::cancel)
+    }
+    val moveError by app.attachmentMove.error.collectAsState()
+    moveError?.let { msg ->
+        AlertDialog(
+            onDismissRequest = app.attachmentMove::dismissError,
+            title = { Text("Move failed") },
+            text = { Text(msg) },
+            confirmButton = {
+                TextButton(app.attachmentMove::dismissError, Modifier.testTag("move-error-ok")) { Text("OK") }
+            },
+        )
     }
     pendingDelete?.let { a ->
         AlertDialog(
