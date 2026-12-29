@@ -88,7 +88,7 @@ class AppState(
     val dataDir: File? = null,
     /** Builds the key handler of an editing mode; tests substitute their own. */
     val keyHandlerFactory: (EditingMode) -> scratchpad.shared.keys.KeyHandler =
-        scratchpad.shared.keys.KeyHandlerFactory::create,
+        scratchpad.shared.keys.KeyHandlerFactory.withSharedSearches(),
 ) {
     /** The system clipboard as seen by key handlers. */
     val clipboardPort: scratchpad.shared.keys.ClipboardPort = object : scratchpad.shared.keys.ClipboardPort {
