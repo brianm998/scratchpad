@@ -35,7 +35,7 @@ on_red = "develop"
 [suite.gradle]
 # scripts/check.sh runs the tests; the per-class XML files of both modules are joined into one
 # file for `results_file`, and Gradle's exit status is kept.
-command = '''scripts/check.sh; rc=$?; mkdir -p build; { echo '<testsuites>'; for f in */build/test-results/*/TEST-*.xml; do [ -f "$f" ] && sed '1{/^<?xml/d;}' "$f"; done; echo '</testsuites>'; } > build/mason-test-results.xml; exit $rc'''
+command = '''sh .mason/gradle.sh; rc=$?; mkdir -p build; { echo '<testsuites>'; for f in */build/test-results/*/TEST-*.xml; do [ -f "$f" ] && sed '1{/^<?xml/d;}' "$f"; done; echo '</testsuites>'; } > build/mason-test-results.xml; exit $rc'''
 parser = "junit"
 results_file = "build/mason-test-results.xml"
 min_tests = 2
