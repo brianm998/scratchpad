@@ -135,6 +135,9 @@ private val namedKeys: Map<Key, String> = mapOf(
     Key.AltRight to "altright",
     Key.MetaLeft to "metaleft",
     Key.MetaRight to "metaright",
+    Key.CapsLock to "capslock",
+    Key.NumLock to "numlock",
+    Key.ScrollLock to "scrolllock",
 )
 
 private fun keyName(key: Key): String {

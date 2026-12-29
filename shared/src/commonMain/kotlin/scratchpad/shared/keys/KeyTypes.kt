@@ -73,7 +73,17 @@ data class SearchView(
     val wrapped: Boolean,
     val current: IntRange?,
     val all: List<IntRange>,
-)
+) {
+    /** The line shown under the field, as emacs words it: `Failing I-search backward: `. */
+    val prompt: String
+        get() = buildString {
+            if (failing) append("Failing ")
+            if (wrapped) append(if (failing) "wrapped " else "Wrapped ")
+            append("I-search")
+            if (!forward) append(" backward")
+            append(": ")
+        }
+}
 
 /** State a handler keeps between keystrokes. Each handler defines its own subtypes. */
 interface ModeState {
@@ -120,6 +130,12 @@ interface KeyHandler {
 
     /** Called when the field's text changed without the handler producing it (normal typing). */
     fun onTextChanged(state: ModeState, old: EditorText, new: EditorText): ModeState = state
+
+    /**
+     * Called when the selection changed without the handler (a mouse click) and when the field
+     * lost focus: whatever the mode keeps open across keystrokes (an incremental search) ends.
+     */
+    fun interrupted(state: ModeState): ModeState = state
 }
 
 /** Platform native: the text field behaves as usual, nothing is consumed. */

@@ -27,12 +27,7 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.TextFieldValue
 import scratchpad.desktop.platform.isAppShortcut
@@ -69,7 +64,7 @@ fun ModalTextField(
     fillHeight: Boolean = false,
     singleLine: Boolean = false,
     placeholder: @Composable (() -> Unit)? = null,
-    indicator: @Composable (ModeState) -> Unit = { ModeIndicator(it, field) },
+    indicator: @Composable (ModeState) -> Unit = { ModeIndicator(it, field, value.text) },
 ) {
     var modeState by remember(handler) { mutableStateOf(handler.initialState(field, isNewItem)) }
     val highlight = REGION_COLOR
@@ -84,10 +79,13 @@ fun ModalTextField(
         LocalTextSelectionColors provides TextSelectionColors(MaterialTheme.colorScheme.primary, REGION_COLOR),
     ) {
     Column(containerModifier) {
-        val vt = regionHighlight(modeState.markAnchor(), value.selection.end, highlight)
+        val vt = regionHighlight(modeState.markAnchor(), value.selection.end, modeState.searchView(value.text)?.current, highlight)
         BasicTextField(
             value = value,
             onValueChange = { nv ->
+                if (nv.text == value.text && nv.selection != value.selection) {
+                    modeState = handler.interrupted(modeState)
+                }
                 if (nv.text != value.text) {
                     modeState = handler.onTextChanged(
                         modeState,
@@ -114,7 +112,7 @@ fun ModalTextField(
                     placeholder = placeholder,
                 )
             },
-            modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = TextFieldDefaults.MinHeight).onSizeChanged { viewportHeight = it.height }.onFocusChanged { focused = it.isFocused; fieldFocus.focused = it.isFocused }.then(if (fillHeight) Modifier.weight(1f) else Modifier)
+            modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = TextFieldDefaults.MinHeight).onSizeChanged { viewportHeight = it.height }.onFocusChanged { focused = it.isFocused; if (!it.isFocused) modeState = handler.interrupted(modeState); fieldFocus.focused = it.isFocused }.then(if (fillHeight) Modifier.weight(1f) else Modifier)
                 .onPreviewKeyEvent { e ->
                 val typed = fieldFocus.typedEvents
                 if (typed.swallows(e.type)) return@onPreviewKeyEvent true
@@ -165,9 +163,6 @@ private fun precedingCharacterBreak(text: String, index: Int): Int =
         preceding(index).coerceAtLeast(0)
     }
 
-/** macOS-style selection blue, used for the emacs region. */
-private val REGION_COLOR = Color(0xFFB3D4FC)
-
 /** [VisualLines] backed by the field's last text layout. */
 private class LayoutLines(private val layout: TextLayoutResult, private val viewportHeight: Int) : VisualLines {
     override val pageLines: Int
@@ -186,15 +181,3 @@ private class LayoutLines(private val layout: TextLayoutResult, private val view
         return layout.getOffsetForPosition(Offset(x.toFloat(), y)) to x
     }
 }
-
-/** Highlights the emacs region between [mark] and [cursor] while the real selection stays collapsed. */
-private fun regionHighlight(mark: Int?, cursor: Int, color: Color): VisualTransformation =
-    if (mark == null || mark == cursor) VisualTransformation.None
-    else VisualTransformation { text ->
-        val a = minOf(mark, cursor).coerceIn(0, text.length)
-        val b = maxOf(mark, cursor).coerceIn(0, text.length)
-        TransformedText(
-            AnnotatedString.Builder(text).apply { addStyle(SpanStyle(background = color), a, b) }.toAnnotatedString(),
-            OffsetMapping.Identity,
-        )
-    }
