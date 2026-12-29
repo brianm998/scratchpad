@@ -43,23 +43,26 @@ class FieldStyleUiTest {
 
     private fun ImageBitmap.fill(): Color = toPixelMap().let { it[width / 2, height / 2] }
 
-    /** The pixel in the middle of each of the four sides, looking through the outer [depth] pixels. */
+    /**
+     * Pixels along the middle lines, nearest to each side: top and bottom scan the centre column's
+     * upper and lower half, left and right the centre row's halves (a field's box may include
+     * supporting text below the outline, so the bottom edge is not always the image's last row).
+     */
     private fun ImageBitmap.sides(): List<List<Color>> = toPixelMap().let { p ->
-        val d = 4
         listOf(
-            (0 until d).map { p[width / 2, it] },
-            (0 until d).map { p[width / 2, height - 1 - it] },
-            (0 until d).map { p[it, height / 2] },
-            (0 until d).map { p[width - 1 - it, height / 2] },
+            (0 until height / 2).map { p[width / 2, it] },
+            (height / 2 until height).map { p[width / 2, it] },
+            (0 until 4).map { p[it, height / 4] },
+            (0 until 4).map { p[width - 1 - it, height / 4] },
         )
     }
 
     private fun assertBorder(img: ImageBitmap, color: Color) {
-        img.sides().forEachIndexed { i, side -> assertTrue(color in side, "side $i has no $color: $side") }
+        img.sides().forEachIndexed { i, side -> assertTrue(color in side, "side $i has no $color: ${side.distinct()}") }
     }
 
     private fun assertNoBorder(img: ImageBitmap, color: Color) {
-        img.sides().forEach { side -> assertTrue(color !in side, "unexpected $color: $side") }
+        img.sides().forEach { side -> assertTrue(color !in side, "unexpected $color: ${side.distinct()}") }
     }
 
     @Test
