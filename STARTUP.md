@@ -218,17 +218,21 @@ still work as app shortcuts in native mode and outside a text field).
   other apps.
   Incremental search inside the focused field (only that one field, unlike the
   search box, Cmd-F, which searches all items): `C-s` / `C-r` search forward /
-  backward as you type, with the prompt under the field and the current match
-  and the other matches highlighted. Case is ignored unless the query has a
-  capital letter. After a failed search the same key wraps around. Backspace
-  undoes the last step; Enter or Esc stops at the match; `C-g` first drops the
-  part of the query that does not match, then returns to where the search
-  began; any other command key ends the search and then runs as usual. Inside
-  a search `C-w` adds the next word from the text and `C-y` the clipboard.
-  `C-s C-s` repeats the last search, and `M-p` / `M-n` step through older
-  searches, which all fields share until the app quits. After a search,
-  `C-x C-x` returns to where it began. Not included: regexp search,
-  query-replace and editing the query with `M-e`.
+  backward as you type, and again for the next / previous match. After a
+  failed search the same key wraps around. `C-s C-s` repeats the last search.
+  The prompt under the field reads `I-search:`, `Failing I-search:` or
+  `Wrapped I-search:` (with `backward` for `C-r`), the part of the string that
+  does not match is shown in red, and the current match and the other matches
+  are highlighted. Case is ignored unless the string has an upper-case letter,
+  and `M-c` switches case sensitivity; a space matches exactly one space.
+  During a search: Backspace undoes the last step; Enter stops at the match;
+  `C-g` first drops the failing part, then returns to where the search began;
+  Esc ends it; any other command key ends it and then runs as usual, and so
+  does a mouse click or the field losing focus. `C-w` adds the next word from
+  the text and `C-y` the clipboard; `M-p` / `M-n` step through earlier
+  searches, which all notes share until the app quits. After a search,
+  `C-x C-x` returns to where it began. Not included: regexp search and
+  query-replace.
 - *Vi*: Normal, Insert and Visual (char and line) modes, with a small mode
   indicator (`-- NORMAL --` / `-- INSERT --` / `-- VISUAL --`) under the
   field. Existing items open in Normal mode, new items in Insert mode.
