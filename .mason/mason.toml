@@ -21,6 +21,8 @@ next = "test"
 type = "test"
 category = "testing"
 suites = ["gradle"]
+# An agent's `run_check` of the project command runs under the step's `uses`.
+uses = { jvm-build = 1 }
 max_rounds = 3
 on_red = "develop"
 next = "land"
@@ -32,7 +34,14 @@ max_rounds = 3
 on_red = "develop"
 
 # Gradle build and tests (JDK 21 only; the wrapper downloads the rest).
+# At most two Gradle builds of scratchpad and keylapse at a time, together: both projects declare
+# `jvm-build`, and MASON counts a resource by its name across projects. To change the number, use
+# `mason resources limit jvm-build N`: after a restart the first project to ask sets the count.
+[resource.jvm-build]
+count = 2
+
 [suite.gradle]
+uses = { jvm-build = 1 }
 # scripts/check.sh runs the tests; the per-class XML files of both modules are joined into one
 # file for `results_file`, and Gradle's exit status is kept.
 command = '''scripts/check.sh; rc=$?; mkdir -p build; { echo '<testsuites>'; for f in */build/test-results/*/TEST-*.xml; do [ -f "$f" ] && sed '1{/^<?xml/d;}' "$f"; done; echo '</testsuites>'; } > build/mason-test-results.xml; exit $rc'''
