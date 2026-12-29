@@ -96,6 +96,38 @@ class AttachmentStoreTest {
         assertFalse(folder.exists())
     }
 
+    @Test fun moveRelocatesRecordAndFile() = withStore { src, store, items, itemId ->
+        val other = items.create(items.get(itemId)!!.projectId).id
+        val a = store.add(itemId, File(src, "m.txt").apply { writeText("hi") }.path)
+        val oldFolder = store.fileFor(a).parentFile
+        store.move(a.id, other)
+        val moved = store.get(a.id)!!
+        assertEquals(other, moved.itemId)
+        assertTrue(moved.storedPath.endsWith("attachments/$other/${a.id}-m.txt"))
+        assertEquals("hi", store.fileFor(moved).readText())
+        assertFalse(store.fileFor(a).exists())
+        assertFalse(oldFolder.exists())
+        assertEquals(emptyList(), store.listForItem(itemId))
+    }
+
+    @Test fun moveToSameItemDoesNothingAndMissingThrows() = withStore { src, store, _, itemId ->
+        val a = store.add(itemId, File(src, "m.txt").apply { writeText("hi") }.path)
+        store.move(a.id, itemId)
+        assertEquals(a, store.get(a.id))
+        assertTrue(store.fileFor(a).exists())
+        assertFailsWithAny { store.move(a.id, 9999) }
+        assertFailsWithAny { store.move(9999, itemId) }
+    }
+
+    @Test fun failedMoveLeavesEverythingAsItWas() = withStore { src, store, items, itemId ->
+        val other = items.create(items.get(itemId)!!.projectId).id
+        val a = store.add(itemId, File(src, "m.txt").apply { writeText("hi") }.path)
+        store.fileFor(a).delete() // copy will fail
+        assertFailsWithAny { store.move(a.id, other) }
+        assertEquals(a, store.get(a.id))
+        assertFalse(File(store.fileFor(a).parentFile.parentFile, other.toString()).exists())
+    }
+
     private fun assertFailsWithAny(block: () -> Unit) {
         var failed = false
         try { block() } catch (_: Exception) { failed = true }
