@@ -33,6 +33,10 @@ export HOME="$tmp"
 fallback="$HOME/Library/Java/JavaVirtualMachines/other.jdk/Contents/Home"
 mkdir -p "$fallback"
 cp -R "$JAVA_HOME/bin" "$fallback/"
+# Homebrew has jpackage but Compose rejects its vendor on macOS.
+echo "echo OpenJDK Runtime Environment Homebrew >&2" >> "$JAVA_HOME/bin/java"
+check "$fallback" "$fallback/bin/java" :desktopApp:checkRuntime
+cp "$fallback/bin/java" "$JAVA_HOME/bin/java"
 chmod -x "$JAVA_HOME/bin/jpackage"
 check "$fallback" "$fallback/bin/java" :desktopApp:checkRuntime
 export RUNNER=elsewhere

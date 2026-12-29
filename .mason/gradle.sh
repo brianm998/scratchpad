@@ -11,12 +11,12 @@ esac
 for home in "${JAVA_HOME:-}" \
     "$HOME"/Library/Java/JavaVirtualMachines/*/Contents/Home \
     "$(/usr/libexec/java_home -F -v 21 2>/dev/null || true)" \
-    /Library/Java/JavaVirtualMachines/*/Contents/Home \
-    /opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
+    /Library/Java/JavaVirtualMachines/*/Contents/Home
 do
     [ -n "$home" ] && [ -x "$home/bin/javac" ] && [ -x "$home/bin/jpackage" ] || continue
     java_version=$("$home/bin/java" -version 2>&1) || continue
     case "$java_version" in
+        *Homebrew*) continue ;; # Compose rejects this vendor on macOS.
         *'version "21.'*|*'version "21"'*) ;;
         *) continue ;;
     esac
@@ -31,5 +31,5 @@ do
     exec scripts/check.sh :desktopApp:checkRuntime "$@"
 done
 
-echo 'Install a full arm64 JDK 21 with jpackage on marmot or set JAVA_HOME to one.' >&2
+echo 'Install a full arm64 JDK 21 (e.g. Temurin, non-Homebrew) with jpackage on marmot or set JAVA_HOME to one.' >&2
 exit 1
