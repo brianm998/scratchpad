@@ -11,7 +11,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
+import androidx.compose.material3.OutlinedTextField
+import scratchpad.desktop.ui.fieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -51,7 +52,8 @@ fun SearchBox(state: AppState, modifier: Modifier = Modifier) {
     LaunchedEffect(input) { if (text != input) text = input }
     LaunchedEffect(focusToken) { if (focusToken > 0) focus.requestFocus() }
     Column(modifier.padding(horizontal = 8.dp, vertical = 4.dp).testTag("search-slot")) {
-        TextField(
+        OutlinedTextField(
+            colors = fieldColors(),
             value = text,
             onValueChange = { text = it; state.setSearchText(it) },
             singleLine = true,

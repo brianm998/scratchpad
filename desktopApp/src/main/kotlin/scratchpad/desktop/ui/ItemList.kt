@@ -16,7 +16,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
+import androidx.compose.material3.OutlinedTextField
+import scratchpad.desktop.ui.fieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -125,7 +126,8 @@ private fun TrailingCommentDialog(project: Project, default: String, onDismiss: 
         onDismissRequest = onDismiss,
         title = { Text("Trailing comment for ${project.name}") },
         text = {
-            TextField(
+            OutlinedTextField(
+                colors = fieldColors(),
                 value = text,
                 onValueChange = { text = it },
                 minLines = 4,
