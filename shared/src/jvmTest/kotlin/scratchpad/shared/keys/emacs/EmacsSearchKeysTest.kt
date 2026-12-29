@@ -22,16 +22,14 @@ class EmacsSearchKeysTest {
         val s = Session("|foo bar baz")
         s.key(cs); s.type("f")
         s.key(cw); assertEquals("foo", s.str()); assertEquals("foo| bar baz", s.shown)
-        s.key(cw); assertEquals("foo ", s.str()) // next char is a space: one char
+        s.key(cw); assertEquals("foo bar", s.str()) // the space is skipped with the next word
     }
 
     @Test fun cwGrowsWordByWordForward() {
         val s = Session("|aa bb cc aa bb cc")
         s.key(cs); s.type("a")
         s.key(cw); assertEquals("aa", s.str())
-        s.key(cw); assertEquals("aa ", s.str())
         s.key(cw); assertEquals("aa bb", s.str())
-        s.key(cw); assertEquals("aa bb ", s.str())
         s.key(cw); assertEquals("aa bb cc", s.str())
         assertEquals("aa bb cc| aa bb cc", s.shown)
     }
@@ -40,8 +38,8 @@ class EmacsSearchKeysTest {
         val s = Session("aa bb cc aa bb cc|")
         s.key(cr); s.type("aa")
         assertEquals("aa bb cc |aa bb cc", s.shown)
-        s.key(cw); assertEquals("aa ", s.str())
         s.key(cw); assertEquals("aa bb", s.str())
+        s.key(cw); assertEquals("aa bb cc", s.str())
         assertEquals("aa bb cc |aa bb cc", s.shown)
     }
 

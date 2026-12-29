@@ -126,7 +126,13 @@ class EmacsKeyHandler(private val memory: SearchMemory = SearchMemory()) : KeyHa
     }
 
     override fun interrupted(state: ModeState): ModeState =
-        (state as? EmacsState)?.takeIf { it.search != null }?.copy(search = null) ?: state
+        (state as? EmacsState)?.takeIf { it.search != null }?.let { st ->
+            val sr = st.search!!
+            st.copy(
+                search = null,
+                inactiveMark = if (st.mark == null && sr.cursor != sr.origin) sr.origin else st.inactiveMark,
+            )
+        } ?: state
 
     override fun handle(
         state: ModeState,
