@@ -171,11 +171,8 @@ class AppState(
     private var searchJob: kotlinx.coroutines.Job? = null
 
     val itemDeletion = ItemDeletion(itemRepo, scope)
-<<<<<<< HEAD
     val attachmentAdding = AttachmentAdding(attachments, scope)
-=======
     val attachmentMove = AttachmentMove(itemRepo, attachments, { _statuses.value.map { it.id }.toSet() }, scope)
->>>>>>> origin/main
     /** Set by the list view: returns (firstVisibleItemIndex, firstVisibleItemScrollOffset). */
     @Volatile var listScrollSource: (() -> Pair<Int, Int>)? = null
 
