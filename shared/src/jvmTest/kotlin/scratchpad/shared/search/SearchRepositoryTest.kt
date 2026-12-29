@@ -114,6 +114,16 @@ class SearchRepositoryTest {
         assertEquals(emptyList(), find("cherry"))
     }
 
+    @Test fun movedAttachmentIsFoundOnNewItemOnly() = env {
+        val from = item("apple")
+        val to = item("pear")
+        val att = attach(from, "banana.txt")
+        assertEquals(listOf(from), find("banana"))
+        db.attachmentQueries.moveAttachment(to, "x/banana.txt", att)
+        assertEquals(listOf(to), find("banana"))
+        assertEquals(listOf(from), find("apple"))
+    }
+
     @Test fun specialCharactersDoNotThrow() = env {
         item("say \"hi\" foo-bar", "a*b")
         for (q in listOf("\"", "\"hi", "-", "foo-bar", "*", "a*", "NEAR(", "AND", "OR x", "(", "{title}:", "'", "x:y")) {
