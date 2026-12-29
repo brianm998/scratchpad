@@ -10,6 +10,7 @@ import scratchpad.shared.keys.KeyInput
 import scratchpad.shared.keys.KeyResult
 import scratchpad.shared.keys.Keys
 import scratchpad.shared.keys.ModeState
+import scratchpad.shared.keys.SearchView
 import scratchpad.shared.keys.TextOps
 import scratchpad.shared.keys.UndoStack
 
@@ -36,8 +37,14 @@ data class EmacsState(
     val countNegative: Boolean = false,
     /** True once explicit digits were entered (C-u then multiplies no more). */
     val countDigits: Boolean = false,
+    /** Active incremental search, null when not searching. */
+    val search: EmacsSearch? = null,
+    /** String of the last search in this field, repeated by C-s / C-r on an empty string. */
+    val lastSearch: String? = null,
 ) : ModeState {
     override fun markAnchor(): Int? = mark
+
+    override fun searchView(text: String): SearchView? = search?.view(text)
 }
 
 private const val KILL_RING_SIZE = 10
@@ -53,6 +60,7 @@ object EmacsKeyHandler : KeyHandler {
     override fun onTextChanged(state: ModeState, old: EditorText, new: EditorText): ModeState {
         val st = state as? EmacsState ?: EmacsState()
         if (old.text == new.text) return st.copy(typing = false)
+        if (st.search != null) return onTextChanged(st.copy(search = null, lastSearch = st.search.string.ifEmpty { st.lastSearch }), old, new)
         val insert = new.text.length > old.text.length && !new.hasSelection
         return if (insert && st.typing) st.copy(mark = null, prefix = null, yankStart = null)
         else st.copy(
@@ -70,6 +78,7 @@ object EmacsKeyHandler : KeyHandler {
     ): KeyResult {
         val st = state as? EmacsState ?: EmacsState()
         if (input.key in MODIFIER_KEYS) return KeyResult(text, state, false)
+        if (st.search != null) return handleSearch(st, st.search, input, text, field, clipboard)
         if (st.prefix == null && !input.cmd) {
             val pending = st.count != null
             val digit = input.key.singleOrNull()?.takeIf { it in '0'..'9' && !input.shift && !input.ctrl }
@@ -107,6 +116,39 @@ object EmacsKeyHandler : KeyHandler {
             }
         }
         return handleKey(state, input, text, field, clipboard, 1)
+    }
+
+    /** Every key while an incremental search is active; other keys end it at the match and run as usual. */
+    private fun handleSearch(
+        st: EmacsState,
+        sr: EmacsSearch,
+        input: KeyInput,
+        text: EditorText,
+        field: FieldKind,
+        clipboard: ClipboardPort,
+    ): KeyResult {
+        val s = text.text
+        fun at(n: EmacsSearch) = text.copy(selectionStart = n.cursor, selectionEnd = n.cursor)
+        fun upd(n: EmacsSearch) = KeyResult(at(n), st.copy(search = n), true)
+        val ended = st.copy(
+            search = null, lastSearch = sr.string.ifEmpty { st.lastSearch }, killText = null, goalColumn = null,
+            typing = false, prefix = null, yankStart = null, count = null, countNegative = false, countDigits = false,
+        )
+        val key = input.key
+        val noMods = !input.ctrl && !input.alt && !input.cmd
+        val ctrlOnly = input.ctrl && !input.alt && !input.cmd
+        val ch = input.char ?: if (key == Keys.SPACE) ' ' else null
+        return when {
+            ctrlOnly && (key == "s" || key == "r") -> upd(sr.repeat(key == "s", s, st.lastSearch))
+            ctrlOnly && key == "g" -> {
+                val back = sr.dropFailing()
+                if (back != null) upd(back) else KeyResult(text.copy(selectionStart = sr.origin, selectionEnd = sr.origin), ended, true)
+            }
+            noMods && key == Keys.BACKSPACE -> sr.back()?.let(::upd) ?: KeyResult(text, st, true)
+            noMods && (key == Keys.ENTER || key == Keys.ESCAPE) -> KeyResult(at(sr), ended, true)
+            noMods && ch != null && !ch.isISOControl() -> upd(sr.type(ch, s))
+            else -> handle(ended, input, at(sr), field, clipboard)
+        }
     }
 
     private fun handleKey(
@@ -384,6 +426,10 @@ object EmacsKeyHandler : KeyHandler {
                         val nl = s.substring(0, pos) + "\n" + s.substring(pos)
                         edit(nl, if (input.key == "j") pos + 1 else pos)
                     }
+                }
+                "s", "r" -> {
+                    val sr = EmacsSearch(forward = input.key == "s", origin = pos, cursor = pos)
+                    KeyResult(EditorText(s, pos), keep.copy(search = sr), true)
                 }
                 "w" -> killRegion()
                 "y" -> yank()
