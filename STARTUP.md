@@ -96,8 +96,9 @@ mark done.
   audio, archive, generic) in the top-right corner, beside the title, with
   the file name as a tooltip. Images show a thumbnail.
 - Double-click opens it with the system default app. Right-click shows a
-  menu with "Open" and "Delete"; Delete asks for confirmation, then removes
-  the record and the copied file.
+  menu with "Open", "Move to note…" and "Delete". "Move to note…" picks
+  another item and moves the record and the copied file to it. Delete asks
+  for confirmation, then removes the record and the copied file.
 - Deleting an item deletes its attachments.
 
 **Screens**
