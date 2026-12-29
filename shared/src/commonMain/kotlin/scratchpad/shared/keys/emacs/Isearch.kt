@@ -113,6 +113,34 @@ data class Isearch(val origin: Int, val steps: List<IsearchStep>) {
         fun start(pos: Int, forward: Boolean): Isearch =
             Isearch(pos, listOf(IsearchStep("", forward, null, null, pos, false, false, 0)))
 
+        /**
+         * All non-overlapping matches of [query] in [text] except [current] and anything
+         * overlapping it, in order, with the search's case rule. An empty query has none.
+         */
+        fun otherMatches(text: String, query: String, current: IntRange?): List<IntRange> {
+            if (query.isEmpty()) return emptyList()
+            val ic = ignoreCase(query)
+            val out = mutableListOf<IntRange>()
+            val curStart = current?.first ?: text.length
+            val curEnd = if (current != null) current.last + 1 else text.length
+            var from = 0
+            while (true) {
+                val at = indexFrom(text, query, from, ic) ?: break
+                if (at + query.length > curStart) break
+                out += at until at + query.length
+                from = at + query.length
+            }
+            if (current != null) {
+                from = curEnd
+                while (true) {
+                    val at = indexFrom(text, query, from, ic) ?: break
+                    out += at until at + query.length
+                    from = at + query.length
+                }
+            }
+            return out
+        }
+
         /** Case is ignored unless the query has an upper-case letter. */
         private fun ignoreCase(q: String) = q.none { it.isUpperCase() }
 

@@ -70,7 +70,7 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
         when (fx) {
             KeyEffect.FocusTitle -> titleFocus.requestFocus()
             KeyEffect.FocusBody -> bodyFocus.requestFocus()
-            is KeyEffect.WriteClipboard, is KeyEffect.RememberSearch -> {}
+            is KeyEffect.WriteClipboard -> {}
         }
     }
 
@@ -131,7 +131,6 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
                     onValueChange = state::onTitleChange,
                     field = FieldKind.TITLE,
                     isNewItem = isNew,
-                    searchHistory = app.searchHistory,
                     handler = handler,
                     clipboard = app.clipboardPort,
                     onFocusEffect = onFocusEffect,
@@ -148,7 +147,6 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
                 onValueChange = state::onBodyChange,
                 field = FieldKind.BODY,
                 isNewItem = isNew,
-                searchHistory = app.searchHistory,
                 handler = handler,
                 clipboard = app.clipboardPort,
                 onFocusEffect = onFocusEffect,

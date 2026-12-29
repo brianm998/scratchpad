@@ -88,16 +88,13 @@ class AppState(
     val dataDir: File? = null,
     /** Builds the key handler of an editing mode; tests substitute their own. */
     val keyHandlerFactory: (EditingMode) -> scratchpad.shared.keys.KeyHandler =
-        scratchpad.shared.keys.KeyHandlerFactory::create,
+        scratchpad.shared.keys.KeyHandlerFactory.withSharedSearches(),
 ) {
     /** The system clipboard as seen by key handlers. */
     val clipboardPort: scratchpad.shared.keys.ClipboardPort = object : scratchpad.shared.keys.ClipboardPort {
         override fun read(): String? = clipboard.getText()
         override fun write(text: String) = clipboard.setText(text)
     }
-
-    /** Emacs incremental-search history shared by all text fields; memory only. */
-    val searchHistory = scratchpad.desktop.ui.edit.SearchHistory()
 
     /** The chosen font family and size. */
     val fonts = scratchpad.desktop.ui.FontState(settingsRepo)
