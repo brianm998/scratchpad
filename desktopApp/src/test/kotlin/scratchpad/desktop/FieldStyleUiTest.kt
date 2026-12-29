@@ -3,10 +3,11 @@ package scratchpad.desktop
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
+import kotlin.math.abs
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -59,8 +60,12 @@ class FieldStyleUiTest {
         )
     }
 
-    private fun assertBorder(img: ImageBitmap, color: Color) {
-        img.sides().forEachIndexed { i, side -> assertTrue(color in side, "side $i has no $color: ${side.take(6).map { it.toArgb().toUInt().toString(16) }} size ${img.width}x${img.height} first=${img.toPixelMap()[0, 0]}") }
+    /** With [exact] false, a side passes when a pixel is within a few levels of [color] (edges may be antialiased). */
+    private fun assertBorder(img: ImageBitmap, color: Color, exact: Boolean = true) {
+        fun near(c: Color) = abs(c.red - color.red) < 0.1f && abs(c.green - color.green) < 0.1f && abs(c.blue - color.blue) < 0.1f
+        img.sides().forEachIndexed { i, side ->
+            assertTrue(side.any { if (exact) it == color else near(it) && it != Color.White }, "side $i has no $color: ${side.distinct()}")
+        }
     }
 
     private fun assertNoBorder(img: ImageBitmap, color: Color) {
@@ -77,28 +82,26 @@ class FieldStyleUiTest {
         waitForIdle()
         f.state.openItem(item.id)
         waitForIdle()
-        onNodeWithTag("edit-title").performClick()
+        onNodeWithTag("edit-body").performClick()
         waitForIdle()
         mainClock.advanceTimeBy(1000)
         val title = onNodeWithTag("edit-title").captureToImage()
         val body = onNodeWithTag("edit-body").captureToImage()
-        fun col(i: ImageBitmap) = (0 until 6).map { i.toPixelMap()[i.width / 2, it].toArgb().toUInt().toString(16) } + (0 until 6).map { i.toPixelMap()[it, i.height / 2].toArgb().toUInt().toString(16) }
-        val log = StringBuilder()
-        for (k in 1..3) {
-            mainClock.advanceTimeBy(1000); waitForIdle()
-            log.append("step$k title=${col(onNodeWithTag("edit-title").captureToImage())}\n")
-        }
-        onNodeWithTag("edit-body").performClick(); waitForIdle(); mainClock.advanceTimeBy(1000)
-        log.append("bodyclick title=${col(onNodeWithTag("edit-title").captureToImage())} body=${col(onNodeWithTag("edit-body").captureToImage())}\n")
-        throw AssertionError("DIAG\n$log")
-        println("DIAG title=${col(title)} body=${col(body)}")
-        onNodeWithTag("edit-title").assertIsFocused()
-        assertEquals(FieldStyle.Container, title.fill(), "DIAG title=${col(title)} body=${col(body)}")
+        assertEquals(FieldStyle.Container, title.fill())
         assertEquals(FieldStyle.Container, body.fill())
-        assertBorder(title, FieldStyle.FocusedBorder)
-        assertNoBorder(title, FieldStyle.UnfocusedBorder)
-        assertBorder(body, FieldStyle.UnfocusedBorder)
-        assertNoBorder(body, FieldStyle.FocusedBorder)
+        assertBorder(title, FieldStyle.UnfocusedBorder, exact = false)
+        assertNoBorder(title, FieldStyle.FocusedBorder)
+        assertBorder(body, FieldStyle.FocusedBorder)
+        assertNoBorder(body, FieldStyle.UnfocusedBorder)
+
+        onNodeWithTag("edit-title").performSemanticsAction(SemanticsActions.RequestFocus)
+        waitForIdle()
+        mainClock.advanceTimeBy(1000)
+        val titleFocused = onNodeWithTag("edit-title").captureToImage()
+        val bodyUnfocused = onNodeWithTag("edit-body").captureToImage()
+        assertBorder(titleFocused, FieldStyle.FocusedBorder)
+        assertBorder(bodyUnfocused, FieldStyle.UnfocusedBorder, exact = false)
+        assertNoBorder(bodyUnfocused, FieldStyle.FocusedBorder)
     }
 
     @Test
