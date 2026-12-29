@@ -21,7 +21,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
+import androidx.compose.material3.OutlinedTextField
+import scratchpad.desktop.ui.fieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -145,7 +146,8 @@ private fun NewProjectField(state: AppState, onDone: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Column(Modifier.padding(8.dp)) {
-        TextField(
+        OutlinedTextField(
+            colors = fieldColors(),
             value = text,
             onValueChange = { text = it; state.clearNewProjectError() },
             singleLine = true,

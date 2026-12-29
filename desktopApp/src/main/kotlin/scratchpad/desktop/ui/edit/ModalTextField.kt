@@ -6,7 +6,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextFieldDefaults
+import scratchpad.desktop.ui.fieldColors
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextLayoutResult
@@ -104,7 +106,8 @@ fun ModalTextField(
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             interactionSource = interaction,
             decorationBox = { inner ->
-                TextFieldDefaults.DecorationBox(
+                val colors = fieldColors()
+                OutlinedTextFieldDefaults.DecorationBox(
                     value = value.text,
                     innerTextField = inner,
                     enabled = true,
@@ -112,6 +115,15 @@ fun ModalTextField(
                     visualTransformation = vt,
                     interactionSource = interaction,
                     placeholder = placeholder,
+                    colors = colors,
+                    container = {
+                        OutlinedTextFieldDefaults.Container(
+                            enabled = true,
+                            isError = false,
+                            interactionSource = interaction,
+                            colors = colors,
+                        )
+                    },
                 )
             },
             modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = TextFieldDefaults.MinHeight).onSizeChanged { viewportHeight = it.height }.onFocusChanged { focused = it.isFocused; fieldFocus.focused = it.isFocused }.then(if (fillHeight) Modifier.weight(1f) else Modifier)

@@ -14,7 +14,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
+import androidx.compose.material3.OutlinedTextField
+import scratchpad.desktop.ui.fieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -99,7 +100,8 @@ fun SettingsScreen(state: AppState, modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.bodySmall,
         )
         var defaultComment by remember { mutableStateOf(state.defaultTrailingComment.value) }
-        TextField(
+        OutlinedTextField(
+            colors = fieldColors(),
             value = defaultComment,
             onValueChange = { defaultComment = it; state.setDefaultTrailingComment(it) },
             minLines = 3,
@@ -165,7 +167,8 @@ private fun NameDialog(title: String, initial: String, confirm: String, onDismis
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            TextField(
+            OutlinedTextField(
+                colors = fieldColors(),
                 value = name,
                 onValueChange = { name = it; err = null },
                 singleLine = true,
