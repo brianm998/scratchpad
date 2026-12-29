@@ -171,6 +171,7 @@ class AppState(
     private var searchJob: kotlinx.coroutines.Job? = null
 
     val itemDeletion = ItemDeletion(itemRepo, scope)
+    val attachmentAdding = AttachmentAdding(attachments, scope)
     /** Set by the list view: returns (firstVisibleItemIndex, firstVisibleItemScrollOffset). */
     @Volatile var listScrollSource: (() -> Pair<Int, Int>)? = null
 
@@ -559,12 +560,7 @@ class AppState(
 
     /** Copies the files into the item's attachments off the UI thread (what a drop calls). */
     fun addAttachments(itemId: Long, paths: List<String>) {
-        val store = attachments ?: return
-        scope.launch(Dispatchers.IO) {
-            paths.forEach { p ->
-                try { store.add(itemId, p) } catch (_: Exception) { /* unreadable or directory: skipped */ }
-            }
-        }
+        attachmentAdding.add(itemId, paths)
     }
 
     fun openAttachment(a: Attachment) = fileOpener.open(attachmentFile(a))

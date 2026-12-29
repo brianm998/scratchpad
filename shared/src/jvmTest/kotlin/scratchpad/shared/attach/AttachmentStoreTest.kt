@@ -2,6 +2,7 @@ package scratchpad.shared.attach
 
 import scratchpad.shared.data.DatabaseFactory
 import scratchpad.shared.model.Clock
+import scratchpad.shared.model.RepositoryException
 import scratchpad.shared.repo.ItemRepository
 import scratchpad.shared.repo.ProjectRepository
 import java.io.File
@@ -57,6 +58,25 @@ class AttachmentStoreTest {
     @Test fun failedCopyRollsBackRow() = withStore { src, store, _, itemId ->
         assertFailsWithAny { store.add(itemId, File(src, "missing").path) }
         assertEquals(emptyList(), store.listForItem(itemId))
+    }
+
+    @Test fun folderAndMissingFileAreToldApart() = withStore { src, store, _, itemId ->
+        val dir = File(src, "adir").apply { mkdirs() }
+        kotlin.test.assertFailsWith<RepositoryException.IsFolder> { store.add(itemId, dir.path) }
+        kotlin.test.assertFailsWith<RepositoryException.FileMissing> { store.add(itemId, File(src, "gone.txt").path) }
+        assertEquals(emptyList(), store.listForItem(itemId))
+    }
+
+    @Test fun unreadableFileLeavesNoRowAndNoPartialFile() = withStore { src, store, _, itemId ->
+        val f = File(src, "secret.txt").apply { writeText("x") }
+        if (!f.setReadable(false)) return@withStore
+        try {
+            if (f.canRead()) return@withStore // running as root: permissions do not apply
+            assertFailsWithAny { store.add(itemId, f.path) }
+            assertEquals(emptyList(), store.listForItem(itemId))
+            val folder = File(src.parentFile, "data/attachments/$itemId")
+            assertEquals(emptyList(), folder.listFiles()?.toList() ?: emptyList())
+        } finally { f.setReadable(true) }
     }
 
     @Test fun deleteRemovesRowAndFile() = withStore { src, store, _, itemId ->
