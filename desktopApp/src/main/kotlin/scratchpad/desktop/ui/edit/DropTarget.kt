@@ -7,6 +7,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -23,11 +27,21 @@ fun dropUrisToPaths(uris: List<String>): List<String> = uris.mapNotNull {
     try { File(URI(it)).path } catch (_: Exception) { null }
 }
 
+/** Test seam: the function `onDrop` calls with the dropped paths. */
+val DropFilesKey = SemanticsPropertyKey<(List<String>) -> Boolean>("DropFiles")
+var SemanticsPropertyReceiver.dropFiles by DropFilesKey
+
 /** Makes the element a drop target for files; [onFiles] receives their paths. Highlights while dragging over. */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun Modifier.fileDropTarget(onFiles: (List<String>) -> Unit): Modifier {
     var hovering by remember { mutableStateOf(false) }
+    val current by rememberUpdatedState(onFiles)
+    val deliver: (List<String>) -> Boolean = remember {
+        { paths ->
+            if (paths.isEmpty()) false else { current(paths); true }
+        }
+    }
     val target = remember {
         object : DragAndDropTarget {
             override fun onEntered(event: DragAndDropEvent) { hovering = true }
@@ -37,13 +51,12 @@ fun Modifier.fileDropTarget(onFiles: (List<String>) -> Unit): Modifier {
                 hovering = false
                 val data = event.dragData() as? DragData.FilesList ?: return false
                 val paths = dropUrisToPaths(data.readFiles())
-                if (paths.isEmpty()) return false
-                onFiles(paths)
-                return true
+                return deliver(paths)
             }
         }
     }
     return this
+        .semantics { dropFiles = deliver }
         .background(if (hovering) Color(0x2237A0FF) else Color.Transparent)
         .dragAndDropTarget(shouldStartDragAndDrop = { it.dragData() is DragData.FilesList }, target = target)
 }

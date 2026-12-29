@@ -124,7 +124,7 @@ private fun MainPane(state: AppState, modifier: Modifier) {
         when (val sc = screen) {
             Screen.ProjectItems -> ItemList(state, modifier)
             Screen.Search -> SearchResults(state, modifier)
-            is Screen.ItemEdit -> EditItemScreen(state, sc.itemId, modifier)
+            is Screen.ItemEdit -> key(sc.itemId) { EditItemScreen(state, sc.itemId, modifier) }
             Screen.Settings -> SettingsScreen(state, modifier)
         }
     }

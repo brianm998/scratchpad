@@ -5,6 +5,9 @@ VALUES (?, ?, ?, ?, ?, ?);
 updateAttachmentPath:
 UPDATE attachment SET stored_path = ? WHERE id = ?;
 
+moveAttachment:
+UPDATE attachment SET item_id = ?, stored_path = ? WHERE id = ?;
+
 selectAttachmentById:
 SELECT id, item_id, original_name, stored_path, mime_type, size_bytes, added_at
 FROM attachment WHERE id = ?;

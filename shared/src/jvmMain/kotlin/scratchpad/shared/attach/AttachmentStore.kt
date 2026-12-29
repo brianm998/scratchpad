@@ -63,6 +63,33 @@ class AttachmentStore(
         a.itemId.let { File(root, it.toString()).delete() } // only succeeds when empty
     }
 
+    /**
+     * Moves the attachment (record and stored file) to [targetItemId]. On failure the record
+     * and the old file stay as they were. Moving to the same item does nothing.
+     */
+    fun move(attachmentId: Long, targetItemId: Long) {
+        val a = get(attachmentId) ?: throw RepositoryException.NotFound("attachment $attachmentId")
+        if (db.itemQueries.selectItemById(targetItemId).executeAsOneOrNull() == null) {
+            throw RepositoryException.NotFound("item $targetItemId")
+        }
+        if (a.itemId == targetItemId) return
+        val relative = "attachments/$targetItemId/$attachmentId-${FileNames.sanitize(a.originalName)}"
+        val old = File(dataDir, a.storedPath)
+        val target = File(dataDir, relative)
+        val folderExisted = target.parentFile.isDirectory
+        try {
+            target.parentFile.mkdirs()
+            Files.copy(old.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            q.moveAttachment(targetItemId, relative, attachmentId)
+        } catch (e: Throwable) {
+            target.delete()
+            if (!folderExisted) target.parentFile.delete()
+            throw e
+        }
+        old.delete()
+        File(root, a.itemId.toString()).delete() // only succeeds when empty
+    }
+
     /** Removes the item's attachment folder; rows go with the item (cascade). */
     override fun deleteItemFiles(itemId: Long) {
         File(root, itemId.toString()).deleteRecursively()
