@@ -37,7 +37,7 @@ class AttachmentStoreTest {
         assertEquals(AttachmentKind.TEXT, a.kind)
         val copy = store.fileFor(a)
         assertNotEquals(f.canonicalPath, copy.canonicalPath)
-        assertTrue(copy.path.endsWith("attachments/$itemId/${a.id}-notes.txt"))
+        assertTrue(copy.invariantSeparatorsPath.endsWith("attachments/$itemId/${a.id}-notes.txt"))
         assertContentEquals(byteArrayOf(1, 2, 3, 4), copy.readBytes())
         assertContentEquals(byteArrayOf(1, 2, 3, 4), f.readBytes())
         assertEquals(before, f.lastModified())
@@ -45,14 +45,21 @@ class AttachmentStoreTest {
     }
 
     @Test fun sameNameDoesNotCollide() = withStore { src, store, _, itemId ->
-        val f = File(src, "a:b.png").apply { writeText("one") }
+        val f = File(src, "image.png").apply { writeText("one") }
         val a1 = store.add(itemId, f.path)
         f.writeText("two!")
         val a2 = store.add(itemId, f.path)
         assertNotEquals(a1.storedPath, a2.storedPath)
         assertEquals("one", store.fileFor(a1).readText())
         assertEquals("two!", store.fileFor(a2).readText())
-        assertFalse(a1.storedPath.contains(':'))
+    }
+
+    @Test fun addSanitisesColonInStoredPath() = withStore { src, store, _, itemId ->
+        if (File.separatorChar == '\\') return@withStore // Windows forbids colons in file names.
+        val f = File(src, "a:b.png").apply { writeText("one") }
+        val attachment = store.add(itemId, f.path)
+        assertEquals("a:b.png", attachment.originalName)
+        assertFalse(attachment.storedPath.contains(':'))
     }
 
     @Test fun failedCopyRollsBackRow() = withStore { src, store, _, itemId ->
