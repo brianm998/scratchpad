@@ -73,6 +73,16 @@ jobs:
           arch=$(lipo -archs desktopApp/build/compose/binaries/main/app/ScratchPad.app/Contents/MacOS/ScratchPad)
           echo "Expected $EXPECTED_ARCH, found $arch"
           [[ "$arch" == "$EXPECTED_ARCH" ]]
+      - name: Smoke-test the installed package
+        env:
+          INSTALLER: ${{ steps.package.outputs.installer }}
+          OS_NAME: ${{ runner.os }}
+        run: |
+          case "$OS_NAME" in
+            Linux) scripts/ci/smoke-linux.sh "$INSTALLER" ;;
+            Windows) scripts/ci/smoke-windows.sh "$INSTALLER" ;;
+            macOS) scripts/ci/smoke-macos.sh "$INSTALLER" ;;
+          esac
       - name: Upload installer
         uses: actions/upload-artifact@v7
         with:
