@@ -1,0 +1,81 @@
+name: Package
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Override scratchpad.version from gradle.properties
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: package (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            target: macos-arm64
+            format: dmg
+            arch: arm64
+          - runner: macos-26-intel
+            target: macos-x64
+            format: dmg
+            arch: x86_64
+          - runner: windows-2025
+            target: windows-x64
+            format: msi
+          - runner: ubuntu-24.04
+            target: linux-x64
+            format: deb
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Package
+        id: package
+        env:
+          VERSION: ${{ inputs.version }}
+          TARGET: ${{ matrix.target }}
+          FORMAT: ${{ matrix.format }}
+        run: |
+          args=()
+          if [[ -n "$VERSION" ]]; then
+            args+=("-Pscratchpad.version=$VERSION")
+          else
+            VERSION=$(sed -n 's/^scratchpad\.version=//p' gradle.properties | tr -d '\r')
+          fi
+          ./gradlew :desktopApp:packageDistributionForCurrentOS "${args[@]}"
+
+          installer="ScratchPad-${VERSION:?}-$TARGET.$FORMAT"
+          mv desktopApp/build/compose/binaries/main/"$FORMAT"/*."$FORMAT" "$installer"
+          echo "installer=$installer" >> "$GITHUB_OUTPUT"
+      - name: Verify the packaged license
+        run: |
+          license=$(find desktopApp/build/compose/binaries/main/app -path '*/resources/LICENSE' -print -quit)
+          cmp LICENSE "$license"
+      - name: Verify macOS launcher architecture
+        if: runner.os == 'macOS'
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          arch=$(lipo -archs desktopApp/build/compose/binaries/main/app/ScratchPad.app/Contents/MacOS/ScratchPad)
+          echo "Expected $EXPECTED_ARCH, found $arch"
+          [[ "$arch" == "$EXPECTED_ARCH" ]]
+      - name: Upload installer
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.package.outputs.installer }}
+          archive: false
+          if-no-files-found: error
