@@ -66,4 +66,6 @@ sealed class RepositoryException(message: String) : Exception(message) {
     class BuiltIn(name: String) : RepositoryException("Built-in status cannot be changed: $name")
     class InUse(name: String, count: Long) : RepositoryException("Status $name is used by $count items")
     class NotFound(what: String) : RepositoryException("Not found: $what")
+    class IsFolder(path: String) : RepositoryException("Folders can't be attached: $path")
+    class FileMissing(path: String) : RepositoryException("File not found: $path")
 }

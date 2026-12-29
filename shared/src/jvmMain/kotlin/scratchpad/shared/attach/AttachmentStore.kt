@@ -22,7 +22,8 @@ class AttachmentStore(
 
     fun add(itemId: Long, sourcePath: String): Attachment {
         val source = File(sourcePath)
-        if (!source.isFile) throw RepositoryException.NotFound("file $sourcePath")
+        if (source.isDirectory) throw RepositoryException.IsFolder(sourcePath)
+        if (!source.isFile) throw RepositoryException.FileMissing(sourcePath)
         if (db.itemQueries.selectItemById(itemId).executeAsOneOrNull() == null) {
             throw RepositoryException.NotFound("item $itemId")
         }

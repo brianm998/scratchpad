@@ -39,20 +39,27 @@ data class EmacsState(
     val countDigits: Boolean = false,
     /** Active incremental search, null when not searching. */
     val search: EmacsSearch? = null,
-    /** String of the last search in this field, repeated by C-s / C-r on an empty string. */
-    val lastSearch: String? = null,
+    /** The last [SEARCH_LIST_SIZE] search strings, newest first, without duplicates. */
+    val searches: List<String> = emptyList(),
     /**
      * Inactive mark: where the last search began. Never highlighted ([markAnchor] ignores it); only
      * C-x C-x uses it, when there is no active mark.
      */
     val inactiveMark: Int? = null,
 ) : ModeState {
+    /** String of the last search in this field, repeated by C-s / C-r on an empty string. */
+    val lastSearch: String? get() = searches.firstOrNull()
+
+    fun withSearch(q: String): EmacsState =
+        if (q.isEmpty()) this else copy(searches = (listOf(q) + searches.filter { it != q }).take(SEARCH_LIST_SIZE))
+
     override fun markAnchor(): Int? = mark
 
     override fun searchView(text: String): SearchView? = search?.view(text)
 }
 
 private const val KILL_RING_SIZE = 10
+const val SEARCH_LIST_SIZE = 16
 
 /**
  * Moves offset [off] across the edit that turned [old] into [new]: unchanged when the edit is wholly
@@ -79,6 +86,7 @@ private fun EmacsState.shiftedInactive(old: String, new: String): EmacsState =
 
 private val MODIFIER_KEYS = setOf(
     "ctrlleft", "ctrlright", "shiftleft", "shiftright", "altleft", "altright", "metaleft", "metaright",
+    "capslock", "numlock", "scrolllock",
 )
 
 /** Emacs keymap. Meta is [KeyInput.alt] (Option on macOS). */
@@ -90,9 +98,9 @@ object EmacsKeyHandler : KeyHandler {
         if (old.text == new.text) return st.copy(typing = false)
         if (st.search != null) {
             val ending = st.copy(
-                search = null, lastSearch = st.search.string.ifEmpty { st.lastSearch },
+                search = null,
                 inactiveMark = if (st.mark == null && st.search.cursor != st.search.origin) st.search.origin else st.inactiveMark,
-            )
+            ).withSearch(st.search.string)
             return onTextChanged(ending, old, new)
         }
         return changed(st.shiftedInactive(old.text, new.text), old, new)
@@ -106,6 +114,9 @@ object EmacsKeyHandler : KeyHandler {
             prefix = null, yankStart = null,
         )
     }
+
+    override fun interrupted(state: ModeState): ModeState =
+        (state as? EmacsState)?.takeIf { it.search != null }?.copy(search = null) ?: state
 
     override fun handle(
         state: ModeState,
@@ -181,11 +192,12 @@ object EmacsKeyHandler : KeyHandler {
         val s = text.text
         fun at(n: EmacsSearch) = text.copy(selectionStart = n.cursor, selectionEnd = n.cursor)
         fun upd(n: EmacsSearch) = KeyResult(at(n), st.copy(search = n), true)
-        val ended = st.copy(
+        val endedNoSave = st.copy(
             inactiveMark = if (st.mark == null && sr.cursor != sr.origin) sr.origin else st.inactiveMark,
-            search = null, lastSearch = sr.string.ifEmpty { st.lastSearch }, killText = null, goalColumn = null,
+            search = null, killText = null, goalColumn = null,
             typing = false, prefix = null, yankStart = null, count = null, countNegative = false, countDigits = false,
         )
+        val ended = endedNoSave.withSearch(sr.string)
         val key = input.key
         val noMods = !input.ctrl && !input.alt && !input.cmd
         val ctrlOnly = input.ctrl && !input.alt && !input.cmd
@@ -195,8 +207,13 @@ object EmacsKeyHandler : KeyHandler {
             ctrlOnly && key == "g" -> {
                 val back = sr.dropFailing()
                 if (back != null) upd(back)
-                else KeyResult(text.copy(selectionStart = sr.origin, selectionEnd = sr.origin), ended.copy(inactiveMark = st.inactiveMark), true)
+                else KeyResult(text.copy(selectionStart = sr.origin, selectionEnd = sr.origin), endedNoSave.copy(inactiveMark = st.inactiveMark), true)
             }
+            ctrlOnly && key == "w" -> upd(sr.addWord(s))
+            ctrlOnly && key == "y" -> clipboard.read()?.takeIf { it.isNotEmpty() }?.let { upd(sr.add(it, s)) } ?: KeyResult(text, st, true)
+            input.alt && !input.ctrl && !input.cmd && key == "c" -> upd(sr.toggleCase(s))
+            input.alt && !input.ctrl && !input.cmd && (key == "p" || key == "n") ->
+                sr.recall(key == "p", st.searches, s)?.let(::upd) ?: KeyResult(text, st, true)
             noMods && key == Keys.BACKSPACE -> sr.back()?.let(::upd) ?: KeyResult(text, st, true)
             noMods && (key == Keys.ENTER || key == Keys.ESCAPE) -> KeyResult(at(sr), ended, true)
             noMods && ch != null && !ch.isISOControl() -> upd(sr.type(ch, s))
