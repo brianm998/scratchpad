@@ -47,10 +47,17 @@ import scratchpad.desktop.ui.settings.SettingsScreen
 
 
 // Neutral grays in place of Material's purple-tinted off-white surfaces.
-private val scratchPadColors = lightColorScheme(
+internal val scratchPadColors = lightColorScheme(
     background = Color(0xFFE4E4E4),
     surface = Color(0xFFE4E4E4),
     surfaceVariant = Color(0xFFD6D6D6),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF6F6F6),
+    surfaceContainer = Color(0xFFF2F2F2), // dropdown menus
+    surfaceContainerHigh = Color(0xFFEEEEEE), // dialogs
+    surfaceContainerHighest = Color(0xFFE8E8E8),
+    surfaceBright = Color(0xFFFAFAFA),
+    surfaceDim = Color(0xFFDEDEDE),
 )
 
 @Composable
