@@ -81,6 +81,18 @@ fun EditItemScreen(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
     var newProject by remember { mutableStateOf(false) }
     var newStatus by remember { mutableStateOf(false) }
 
+    LaunchedEffect(itemId) {
+        // collect (not collectLatest): consuming changes the flow and must not cancel a message being shown
+        app.attachmentAdding.failures.collect {
+            val mine = app.attachmentAdding.consume(itemId)
+            if (mine.isNotEmpty()) {
+                snackbar.showSnackbar(
+                    scratchpad.desktop.AttachmentAdding.message(mine), duration = SnackbarDuration.Long,
+                )
+            }
+        }
+    }
+
     val mac = scratchpad.desktop.platform.LocalMac.current
     Box(
         modifier.fillMaxSize().fileDropTarget { app.addAttachments(itemId, it) }
