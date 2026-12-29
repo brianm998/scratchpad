@@ -3,6 +3,7 @@ package scratchpad.desktop
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
@@ -58,7 +59,7 @@ class FieldStyleUiTest {
     }
 
     private fun assertBorder(img: ImageBitmap, color: Color) {
-        img.sides().forEachIndexed { i, side -> assertTrue(color in side, "side $i has no $color: ${side.distinct()}") }
+        img.sides().forEachIndexed { i, side -> assertTrue(color in side, "side $i has no $color: ${side.take(6).map { it.toArgb().toUInt().toString(16) }} size ${img.width}x${img.height} first=${img.toPixelMap()[0, 0]}") }
     }
 
     private fun assertNoBorder(img: ImageBitmap, color: Color) {
