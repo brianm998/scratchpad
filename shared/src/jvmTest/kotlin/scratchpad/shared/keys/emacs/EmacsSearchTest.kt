@@ -155,11 +155,11 @@ class EmacsSearchTest {
         assertEquals("a|bc", s.shown)
     }
 
-    @Test fun lastSearchIsPerState() {
+    @Test fun lastSearchIsPerMemory() {
         val s = Session("|foo")
-        assertNull((s.state as EmacsState).lastSearch)
+        assertNull(s.memory.last)
         s.key(cs); s.type("fo"); s.key(enter)
-        assertEquals("fo", (s.state as EmacsState).lastSearch)
+        assertEquals("fo", s.memory.last)
     }
 
     @Test fun backspaceRemovesCharacter() {
@@ -472,16 +472,16 @@ class EmacsSearchTest {
         s.key(cs); s.type("b")
         val old = s.text
         val new = scratchpad.shared.keys.EditorText("abXc", 3)
-        s.state = EmacsKeyHandler.onTextChanged(s.state, old, new)
+        s.state = s.handler.onTextChanged(s.state, old, new)
         assertFalse(s.searching())
-        assertEquals("b", (s.state as EmacsState).lastSearch)
+        assertEquals("b", s.memory.last)
     }
 
     @Test fun selectionOnlyChangeKeepsSearch() {
         val s = Session("|abc")
         s.key(cs); s.type("b")
         val old = s.text
-        s.state = EmacsKeyHandler.onTextChanged(s.state, old, scratchpad.shared.keys.EditorText("abc", 0))
+        s.state = s.handler.onTextChanged(s.state, old, scratchpad.shared.keys.EditorText("abc", 0))
         assertTrue(s.searching())
     }
 

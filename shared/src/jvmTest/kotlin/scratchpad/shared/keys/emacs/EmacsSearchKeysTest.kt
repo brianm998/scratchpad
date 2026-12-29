@@ -16,7 +16,7 @@ class EmacsSearchKeysTest {
 
     private fun Session.sr() = (state as EmacsState).search!!
     private fun Session.str() = sr().string
-    private fun Session.searches() = (state as EmacsState).searches
+    private fun Session.searches() = memory.searches
 
     @Test fun cwAddsRestOfWordThenWordByWord() {
         val s = Session("|foo bar baz")
