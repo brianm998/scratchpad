@@ -12,7 +12,7 @@ See [STARTUP.md](STARTUP.md) for the full specification and milestones.
 
 Download the file for your system from the
 [Releases page](https://github.com/brianm998/scratchpad/releases) (`X.Y.Z` is the
-version). The installers are not signed.
+version). The macOS release installers are signed and notarized.
 
 | System | File |
 |--------|------|
@@ -25,10 +25,7 @@ To tell Apple Silicon from Intel, open the Apple menu → **About This Mac**. "C
 followed by Apple M1 (or later) means Apple Silicon; "Processor" followed by Intel
 means Intel.
 
-**macOS:** open the dmg and drag ScratchPad to Applications. The app is not signed
-or notarized yet, so macOS refuses the first launch. Open System Settings →
-Privacy & Security, scroll to the message about ScratchPad and press **Open
-Anyway**, then confirm. (Or Control-click the app and choose Open.)
+**macOS:** open the dmg and drag ScratchPad to Applications.
 
 **Windows:** double-click the msi and follow the installer. Windows may show a
 SmartScreen warning ("Windows protected your PC") because the installer is not
@@ -68,7 +65,7 @@ On macOS the `run` task passes `-Xdock:name` and `-Xdock:icon` to the JVM (set i
 `desktopApp/build.gradle.kts`), so the Dock shows "ScratchPad" and its icon instead of "java".
 
 Packages land in `desktopApp/build/compose/binaries/main/` (`dmg`, `msi` or
-`deb` for the OS you build on). They are unsigned.
+`deb` for the OS you build on). Local packages are unsigned by default.
 
 Set `SCRATCHPAD_HOME=/some/dir` to use a separate data folder (database and
 attachments) instead of the platform default.

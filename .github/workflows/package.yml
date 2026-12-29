@@ -7,6 +7,19 @@ on:
         description: Override scratchpad.version from gradle.properties
         required: false
         type: string
+      sign:
+        description: Sign and notarize macOS release installers
+        type: boolean
+        default: false
+    secrets:
+      MACOS_CERTIFICATE_P12:
+        required: false
+      MACOS_CERTIFICATE_PASSWORD:
+        required: false
+      APPLE_ID:
+        required: false
+      APPLE_APP_PASSWORD:
+        required: false
 
 permissions:
   contents: read
@@ -43,12 +56,22 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v6
+      - name: Import Developer ID certificate
+        if: runner.os == 'macOS' && inputs.sign
+        id: certificate
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: bash scripts/ci/import-macos-certificate.sh
       - name: Package
         id: package
         env:
           VERSION: ${{ inputs.version }}
           TARGET: ${{ matrix.target }}
           FORMAT: ${{ matrix.format }}
+          MACOS_SIGNING_IDENTITY: ${{ steps.certificate.outputs.identity }}
+          MACOS_KEYCHAIN: ${{ steps.certificate.outputs.keychain }}
         run: |
           args=()
           if [[ -n "$VERSION" ]]; then
@@ -61,6 +84,28 @@ jobs:
           installer="ScratchPad-${VERSION:?}-$TARGET.$FORMAT"
           mv desktopApp/build/compose/binaries/main/"$FORMAT"/*."$FORMAT" "$installer"
           echo "installer=$installer" >> "$GITHUB_OUTPUT"
+      - name: Sign disk image
+        if: runner.os == 'macOS' && inputs.sign
+        env:
+          INSTALLER: ${{ steps.package.outputs.installer }}
+          IDENTITY: ${{ steps.certificate.outputs.identity }}
+          KEYCHAIN: ${{ steps.certificate.outputs.keychain }}
+        run: |
+          codesign --force --timestamp --keychain "${KEYCHAIN:?}" --sign "Developer ID Application: ${IDENTITY:?}" "$INSTALLER"
+          codesign --verify --strict "$INSTALLER"
+      - name: Delete signing keychain
+        if: always() && runner.os == 'macOS' && inputs.sign
+        run: |
+          keychain="$RUNNER_TEMP/scratchpad.keychain-db"
+          if [[ -f "$keychain" ]]; then security delete-keychain "$keychain"; fi
+      - name: Notarize and staple disk image
+        if: runner.os == 'macOS' && inputs.sign
+        env:
+          INSTALLER: ${{ steps.package.outputs.installer }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: bash scripts/ci/notarize-macos.sh "$INSTALLER"
       - name: Verify the packaged license
         run: |
           license=$(find desktopApp/build/compose/binaries/main/app -path '*/resources/LICENSE' -print -quit)
@@ -76,6 +121,7 @@ jobs:
       - name: Smoke-test the installed package
         env:
           INSTALLER: ${{ steps.package.outputs.installer }}
+          SIGNED: ${{ inputs.sign }}
           OS_NAME: ${{ runner.os }}
         run: |
           case "$OS_NAME" in
