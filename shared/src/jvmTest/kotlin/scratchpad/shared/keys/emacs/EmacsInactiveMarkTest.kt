@@ -153,4 +153,39 @@ class EmacsInactiveMarkTest {
         val m = s.inactive()!!
         assert(m in 0..s.text.text.length)
     }
+
+    @Test fun clickOrFocusLossEndingSearchSetsInactiveMark() {
+        val s = Session("|one two three")
+        s.key(cs); s.type("two")
+        s.state = EmacsKeyHandler.interrupted(s.state)
+        assertEquals(0, s.inactive())
+        assertNull(s.state.markAnchor())
+    }
+
+    @Test fun interruptedAtOriginOrWithActiveMarkSetsNothing() {
+        val a = Session("|one two")
+        a.key(cs)
+        a.state = EmacsKeyHandler.interrupted(a.state)
+        assertNull(a.inactive())
+        val b = Session("|one two")
+        b.key(KeyInput(Keys.SPACE, null, ctrl = true))
+        b.key(cs); b.type("two")
+        b.state = EmacsKeyHandler.interrupted(b.state)
+        assertNull(b.inactive())
+    }
+
+    @Test fun killRegionAfterSearchKillsNothing() {
+        val s = searched()
+        s.key(ctrl("w"))
+        assertEquals("one two| three", s.shown)
+        assertEquals(0, s.inactive())
+    }
+
+    @Test fun typingAroundInactiveMark() {
+        val s = Session("ab|cd ef")
+        s.key(cs); s.type("ef"); s.key(enter)
+        assertEquals(2, s.inactive())
+        s.key(ctrl("a")); s.type("XY")
+        assertEquals(4, s.inactive())
+    }
 }
