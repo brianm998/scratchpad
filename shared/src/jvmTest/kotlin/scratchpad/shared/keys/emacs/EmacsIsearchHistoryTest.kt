@@ -18,14 +18,10 @@ class EmacsIsearchHistoryTest {
     /** A session whose text carries the shared history, like the UI supplies it. */
     private fun session(start: String, history: List<String>): Session = Session(start).also { it.recent = history }
 
-    private var Session.recent: List<String>
-        get() = text.recentSearches
-        set(v) { text = text.copy(recentSearches = v) }
-
     private fun Session.query() = (state as EmacsState).search!!.string
     private fun Session.forward() = (state as EmacsState).search!!.forward
     private fun Session.effects(input: KeyInput): List<KeyEffect> {
-        val r = EmacsKeyHandler.handle(state, input, text, field, clip)
+        val r = EmacsKeyHandler.handle(state, input, text.copy(recentSearches = recent), field, clip)
         state = r.modeState
         text = r.text
         return r.effects

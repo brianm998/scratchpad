@@ -31,9 +31,11 @@ internal class FakeClip(var content: String? = null) : ClipboardPort {
 internal class Session(start: String, val clip: FakeClip = FakeClip(), val field: FieldKind = FieldKind.BODY) {
     var text = EditorText(start.replace("|", ""), start.indexOf('|').let { if (it < 0) start.length else it })
     var state: ModeState = EmacsState()
+    /** Shared search history the UI would supply with every key. */
+    var recent: List<String> = emptyList()
 
     fun key(input: KeyInput): Boolean {
-        val r = EmacsKeyHandler.handle(state, input, text, field, clip)
+        val r = EmacsKeyHandler.handle(state, input, text.copy(recentSearches = recent), field, clip)
         state = r.modeState
         text = r.text
         r.effects.forEach { if (it is KeyEffect.WriteClipboard) clip.write(it.text) }
