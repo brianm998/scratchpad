@@ -8,6 +8,49 @@ Built with Kotlin and Compose Multiplatform for macOS, Linux and Windows.
 
 See [STARTUP.md](STARTUP.md) for the full specification and milestones.
 
+## Install
+
+Download the file for your system from the
+[Releases page](https://github.com/brianm998/scratchpad/releases) (`X.Y.Z` is the
+version). The installers are not signed.
+
+| System | File |
+|--------|------|
+| macOS, Apple Silicon (M1 or later) | `ScratchPad-X.Y.Z-macos-arm64.dmg` |
+| macOS, Intel | `ScratchPad-X.Y.Z-macos-x64.dmg` |
+| Windows (64-bit) | `ScratchPad-X.Y.Z-windows-x64.msi` |
+| Linux (64-bit Debian/Ubuntu) | `ScratchPad-X.Y.Z-linux-x64.deb` |
+
+To tell Apple Silicon from Intel, open the Apple menu → **About This Mac**. "Chip"
+followed by Apple M1 (or later) means Apple Silicon; "Processor" followed by Intel
+means Intel.
+
+**macOS:** open the dmg and drag ScratchPad to Applications. The app is not signed
+or notarized yet, so macOS refuses the first launch. Open System Settings →
+Privacy & Security, scroll to the message about ScratchPad and press **Open
+Anyway**, then confirm. (Or Control-click the app and choose Open.)
+
+**Windows:** double-click the msi and follow the installer. Windows may show a
+SmartScreen warning ("Windows protected your PC") because the installer is not
+signed. Press **More info**, then **Run anyway**.
+
+**Linux:** `sudo apt install ./ScratchPad-X.Y.Z-linux-x64.deb`, then start ScratchPad
+from your application menu.
+
+### Check the download
+
+Each release also has `SHA256SUMS.txt`. Put it in the same folder as the file you
+downloaded and run:
+
+```sh
+shasum -a 256 -c --ignore-missing SHA256SUMS.txt     # macOS
+sha256sum -c --ignore-missing SHA256SUMS.txt         # Linux
+```
+
+On Windows, run `certutil -hashfile ScratchPad-X.Y.Z-windows-x64.msi SHA256` and
+compare the result with the matching line in `SHA256SUMS.txt`. The file should be
+reported as `OK` (or the hashes should be identical).
+
 ## Requirements
 
 - JDK 21
@@ -29,6 +72,43 @@ Packages land in `desktopApp/build/compose/binaries/main/` (`dmg`, `msi` or
 
 Set `SCRATCHPAD_HOME=/some/dir` to use a separate data folder (database and
 attachments) instead of the platform default.
+
+## Releasing
+
+Releases are built by the `Release` workflow (`.github/workflows/release.yml`). It
+runs the tests, builds the four installers (`package.yml`) and creates a draft
+GitHub release.
+
+1. **Dry run.** On GitHub, open Actions → Release → **Run workflow**, pick the branch
+   and enter a version such as `1.2.3`. It tests and packages the installers but
+   creates no release; the installers are attached to the run as artifacts.
+2. **Tag.** Tag a commit that is on `main` and push the tag:
+
+   ```sh
+   git tag v1.2.3 <commit>
+   git push origin v1.2.3
+   ```
+
+   The workflow fails if the tagged commit is not on `main`.
+3. **Wait** for the Release workflow to finish (Actions tab).
+4. **Check the draft.** Under Releases, open the draft for the tag. It should list
+   `ScratchPad-1.2.3-macos-arm64.dmg`, `ScratchPad-1.2.3-macos-x64.dmg`,
+   `ScratchPad-1.2.3-windows-x64.msi`, `ScratchPad-1.2.3-linux-x64.deb` and
+   `SHA256SUMS.txt`. Download them, check them against `SHA256SUMS.txt`, and edit
+   the generated notes if you like.
+5. **Publish.** Press **Publish release**.
+
+The tag sets the version: `v1.2.3` builds `1.2.3`, ignoring `scratchpad.version` in
+`gradle.properties`. The tag must be `vX.Y.Z` with X from 1 to 255, Y from 0 to 255
+and Z from 0 to 65535, no leading zeros (so `v1.2.3` is accepted; `v1.2`,
+`v1.2.3-rc1` and `v01.2.3` are not). The dry run takes the same form without the `v`.
+
+If a run fails, read its log, fix the cause on `main` (or re-run the failed jobs if it
+was a flake). While the release is still a draft, re-running the workflow for the
+same tag refreshes the draft's files. If the tag itself is wrong or the fix needs a
+new commit, delete the tag (`git push origin :refs/tags/v1.2.3` and `git tag -d
+v1.2.3`) and the draft, then tag again. The workflow never modifies a published
+release; to fix one, publish a new version.
 
 ## Data location
 
