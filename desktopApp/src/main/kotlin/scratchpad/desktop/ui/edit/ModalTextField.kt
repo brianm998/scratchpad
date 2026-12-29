@@ -79,7 +79,13 @@ fun ModalTextField(
         LocalTextSelectionColors provides TextSelectionColors(MaterialTheme.colorScheme.primary, REGION_COLOR),
     ) {
     Column(containerModifier) {
-        val vt = regionHighlight(modeState.markAnchor(), value.selection.end, modeState.searchView(value.text)?.current, highlight)
+        val sv = modeState.searchView(value.text)
+        val svQuery = if (focused && sv != null && !sv.failing) sv.matched else ""
+        val svCurrent = sv?.current
+        val others = remember(value.text, svQuery, svCurrent) {
+            scratchpad.shared.keys.emacs.Isearch.otherMatches(value.text, svQuery, svCurrent)
+        }
+        val vt = regionHighlight(modeState.markAnchor(), value.selection.end, svCurrent, highlight, others)
         BasicTextField(
             value = value,
             onValueChange = { nv ->
