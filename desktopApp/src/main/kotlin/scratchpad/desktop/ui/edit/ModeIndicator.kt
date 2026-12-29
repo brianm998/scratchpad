@@ -7,9 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import scratchpad.shared.keys.FieldKind
@@ -28,16 +25,7 @@ fun ModeIndicator(state: ModeState, field: FieldKind, text: String = "") {
     val name = field.name.lowercase()
     val search = state.searchView(text)
     if (search != null) {
-        Text(
-            buildAnnotatedString {
-                append(search.prompt)
-                append(search.matched)
-                withStyle(SpanStyle(background = SEARCH_FAIL_COLOR, color = Color.Black)) { append(search.failingPart) }
-            },
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, top = 2.dp).testTag("isearch-$name"),
-        )
+        SearchPrompt(search, field)
         return
     }
     val vi = state as? ViState ?: return

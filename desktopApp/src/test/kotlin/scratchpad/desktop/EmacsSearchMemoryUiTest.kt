@@ -89,7 +89,7 @@ class EmacsSearchMemoryUiTest {
         focus("edit-body")
         ctrl("edit-body", Key.S)
         ctrl("edit-body", Key.S)
-        onNodeWithTag("isearch-body").assertTextContains("I-search: al")
+        onNodeWithTag("isearch-prompt-body").assertTextContains("I-search: al")
     }
 
     @Test
@@ -101,13 +101,13 @@ class EmacsSearchMemoryUiTest {
         focus("edit-body")
         ctrl("edit-body", Key.S)
         ctrl("edit-body", Key.S)
-        onNodeWithTag("isearch-body").assertTextContains("I-search: te")
+        onNodeWithTag("isearch-prompt-body").assertTextContains("I-search: te")
         ctrl("edit-body", Key.G)
         ctrl("edit-body", Key.G)
         ctrl("edit-body", Key.S)
         alt("edit-body", Key.P)
         alt("edit-body", Key.P)
-        onNodeWithTag("isearch-body").assertTextContains("I-search: bo")
+        onNodeWithTag("isearch-prompt-body").assertTextContains("I-search: bo")
     }
 
     @Test
@@ -120,7 +120,7 @@ class EmacsSearchMemoryUiTest {
         focus("edit-body")
         ctrl("edit-body", Key.S)
         ctrl("edit-body", Key.S)
-        onNodeWithTag("isearch-body").assertTextContains("I-search: bo")
+        onNodeWithTag("isearch-prompt-body").assertTextContains("I-search: bo")
     }
 
     @Test
