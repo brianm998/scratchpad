@@ -51,6 +51,7 @@ private const val KILL_RING_SIZE = 10
 
 private val MODIFIER_KEYS = setOf(
     "ctrlleft", "ctrlright", "shiftleft", "shiftright", "altleft", "altright", "metaleft", "metaright",
+    "capslock", "numlock", "scrolllock",
 )
 
 /** Emacs keymap. Meta is [KeyInput.alt] (Option on macOS). */
@@ -68,6 +69,9 @@ object EmacsKeyHandler : KeyHandler {
             prefix = null, yankStart = null,
         )
     }
+
+    override fun interrupted(state: ModeState): ModeState =
+        (state as? EmacsState)?.takeIf { it.search != null }?.copy(search = null) ?: state
 
     override fun handle(
         state: ModeState,
