@@ -13,6 +13,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performKeyPress
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
@@ -73,8 +75,13 @@ class EmacsIsearchUiTest {
         waitForIdle()
     }
 
-    private fun ComposeUiTest.exists(tag: String) =
-        onAllNodesWithTagCount(tag) > 0
+    /** Clicks the field, then puts the cursor at [at]. */
+    private fun ComposeUiTest.focus(tag: String, at: Int = 0) {
+        onNodeWithTag(tag).performClick()
+        waitForIdle()
+        onNodeWithTag(tag).performTextInputSelection(TextRange(at))
+        waitForIdle()
+    }
 
     private fun ComposeUiTest.onAllNodesWithTagCount(tag: String) =
         onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().size
@@ -86,8 +93,7 @@ class EmacsIsearchUiTest {
     fun promptAppearsUnderBodyAndTitleAndGoesAway() {
         for (mac in listOf(true, false)) withItem("Title one", "hello world", mac) { state ->
             for ((tag, prompt) in listOf("edit-body" to "isearch-body", "edit-title" to "isearch-title")) {
-                onNodeWithTag(tag).performClick()
-                waitForIdle()
+                focus(tag)
                 ctrl(tag, Key.S)
                 onNodeWithTag(prompt).assertTextContains("I-search: ")
                 press(tag, Key.O)
@@ -104,8 +110,7 @@ class EmacsIsearchUiTest {
 
     @Test
     fun failingSearchAndCtrlG() = withItem("T", "hello world") { state ->
-        onNodeWithTag("edit-body").performClick()
-        waitForIdle()
+        focus("edit-body")
         ctrl("edit-body", Key.S)
         press("edit-body", Key.Z)
         onNodeWithTag("isearch-body").assertTextContains("Failing I-search: z")
@@ -119,8 +124,7 @@ class EmacsIsearchUiTest {
     fun matchFarDownIsScrolledIntoView() {
         val body = (1..300).joinToString("\n") { if (it == 280) "needle here" else "line $it" }
         withItem("T", body) { state ->
-            onNodeWithTag("edit-body").performClick()
-            ctrl("edit-body", Key.A)
+            focus("edit-body")
             val before = state.body().selection.start
             ctrl("edit-body", Key.S)
             for (k in listOf(Key.N, Key.E, Key.E, Key.D)) press("edit-body", k)
@@ -136,7 +140,7 @@ class EmacsIsearchUiTest {
 
     @Test
     fun mouseClickEndsSearch() = withItem("T", "hello world") { _ ->
-        onNodeWithTag("edit-body").performClick()
+        focus("edit-body")
         ctrl("edit-body", Key.S)
         press("edit-body", Key.O)
         assertEquals(1, onAllNodesWithTagCount("isearch-body"))
@@ -147,7 +151,7 @@ class EmacsIsearchUiTest {
 
     @Test
     fun focusChangeEndsSearch() = withItem("T", "hello world") { _ ->
-        onNodeWithTag("edit-body").performClick()
+        focus("edit-body")
         ctrl("edit-body", Key.S)
         press("edit-body", Key.O)
         assertEquals(1, onAllNodesWithTagCount("isearch-body"))
@@ -161,8 +165,7 @@ class EmacsIsearchUiTest {
     @Test
     fun typedCharsNeverEnterTheText() = withItem("T", "hello world") { state ->
         val source = object : java.awt.Component() {}
-        onNodeWithTag("edit-body").performClick()
-        waitForIdle()
+        focus("edit-body")
         ctrl("edit-body", Key.S)
         // macOS sends a typed event after each key press.
         for ((key, code, ch) in listOf(Triple(Key.W, AwtKeyEvent.VK_W, 'w'), Triple(Key.O, AwtKeyEvent.VK_O, 'o'))) {
