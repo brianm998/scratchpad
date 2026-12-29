@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -81,7 +82,10 @@ class FieldStyleUiTest {
         mainClock.advanceTimeBy(1000)
         val title = onNodeWithTag("edit-title").captureToImage()
         val body = onNodeWithTag("edit-body").captureToImage()
-        assertEquals(FieldStyle.Container, title.fill())
+        fun col(i: ImageBitmap) = (0 until 6).map { i.toPixelMap()[i.width / 2, it].toArgb().toUInt().toString(16) } + (0 until 6).map { i.toPixelMap()[it, i.height / 2].toArgb().toUInt().toString(16) }
+        println("DIAG title=${col(title)} body=${col(body)}")
+        onNodeWithTag("edit-title").assertIsFocused()
+        assertEquals(FieldStyle.Container, title.fill(), "DIAG title=${col(title)} body=${col(body)}")
         assertEquals(FieldStyle.Container, body.fill())
         assertBorder(title, FieldStyle.FocusedBorder)
         assertNoBorder(title, FieldStyle.UnfocusedBorder)
