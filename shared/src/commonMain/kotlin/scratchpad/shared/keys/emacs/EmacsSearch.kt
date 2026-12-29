@@ -55,13 +55,13 @@ data class EmacsSearch(
         return (if (at != null) found(q, at, forward, false) else missed(q, forward)).copy(recalled = -1)
     }
 
-    /** C-w: the text from the end of the match through the end of the next word, or one character. */
+    /** C-w: the text from the end of the match (or the cursor) through the end of the next word. */
     fun addWord(text: String): EmacsSearch {
         val from = matchEnd ?: cursor
         if (from >= text.length) return this
         val end = TextOps.emacsWordForward(text, from)
-        val isWord = end > from && TextOps.emacsWordBackward(text, end) <= from
-        return add(text.substring(from, if (isWord) end else from + 1), text)
+        if (end <= from) return this
+        return add(text.substring(from, end), text)
     }
 
     /** M-c: switches case sensitivity and searches again from the start of the current match. */
