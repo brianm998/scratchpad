@@ -1,0 +1,11 @@
+-- Moving an attachment to another item changes attachment.item_id; rebuild the search
+-- rows of both the old and the new item (migration 2 only covers insert and delete).
+CREATE TRIGGER item_fts_attachment_move AFTER UPDATE OF item_id ON attachment
+WHEN old.item_id <> new.item_id
+BEGIN
+    DELETE FROM item_fts WHERE item_id IN (old.item_id, new.item_id);
+    INSERT INTO item_fts (rowid, item_id, title, body, attachment_names)
+    SELECT i.id, i.id, i.title, i.body,
+           COALESCE((SELECT group_concat(a.original_name, ' ') FROM attachment a WHERE a.item_id = i.id), '')
+    FROM item i WHERE i.id IN (old.item_id, new.item_id);
+END;
