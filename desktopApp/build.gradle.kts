@@ -31,6 +31,8 @@ val stageLicense by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("appResources"))
 }
 
+fun macSetting(name: String) = providers.gradleProperty(name).orElse(providers.environmentVariable(name))
+
 compose.desktop {
     application {
         mainClass = "scratchpad.desktop.MainKt"
@@ -54,6 +56,19 @@ compose.desktop {
                 bundleID = "io.github.brianm998.scratchpad"
                 dockName = "ScratchPad"
                 iconFile.set(project.file("icons/icon.icns"))
+                val signingIdentity = macSetting("MACOS_SIGNING_IDENTITY")
+                if (signingIdentity.isPresent && signingIdentity.get().isNotBlank()) {
+                    signing {
+                        sign.set(true)
+                        identity.set(signingIdentity)
+                        keychain.set(macSetting("MACOS_KEYCHAIN"))
+                    }
+                    notarization {
+                        appleID.set(macSetting("APPLE_ID"))
+                        password.set(macSetting("APPLE_APP_PASSWORD"))
+                        teamID.set(macSetting("APPLE_TEAM_ID"))
+                    }
+                }
                 infoPlist {
                     // jpackage writes no display name, and dockName only sets CFBundleName.
                     extraKeysRawXml = "<key>CFBundleDisplayName</key><string>ScratchPad</string>"

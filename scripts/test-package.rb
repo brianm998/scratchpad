@@ -101,3 +101,60 @@ Dir.mktmpdir do |dir|
   File.delete("#{dir}/#{installers.last}")
   run.call('[]', nil)
 end
+
+# Signing is opt-in only for Release, including its manual dry run.
+ci = YAML.load_file('.github/workflows/ci.yml').fetch('jobs').fetch('package')
+raise 'CI must not sign' if ci['secrets'] || ci.dig('with', 'sign')
+raise 'Release must sign' unless release.dig('package', 'with', 'sign') == true
+secrets = %w[MACOS_CERTIFICATE_P12 MACOS_CERTIFICATE_PASSWORD APPLE_ID APPLE_APP_PASSWORD]
+raise 'Unexpected release secrets' unless release.dig('package', 'secrets').keys.sort == secrets.sort
+steps.each do |step|
+  next unless step.fetch('env', {}).values.any? { |v| v.include?('secrets.') }
+  raise 'Unguarded signing credentials' unless step['if'] == "runner.os == 'macOS' && inputs.sign"
+end
+
+# Substitute Apple's tools, including a rejection returned with exit code zero.
+Dir.mktmpdir do |dir|
+  env = { 'RUNNER_TEMP' => dir, 'GITHUB_OUTPUT' => "#{dir}/output", 'APPLE_TEAM_ID' => 'TEAM',
+          'MACOS_CERTIFICATE_P12' => 'cDEy', 'MACOS_CERTIFICATE_PASSWORD' => 'fixture-password',
+          'APPLE_ID' => 'fixture@example.com', 'APPLE_APP_PASSWORD' => 'fixture-token' }
+  stub = <<~'SH'
+    security() {
+      if [[ $1 == find-identity ]]; then
+        echo '1) ABC "Developer ID Application: Example (TEAM)"'
+      fi
+    }
+    base64() { cat >/dev/null; }
+    xcrun() {
+      echo "$1 $2" >> "$RUNNER_TEMP/calls"
+      case "$2" in
+        submit) printf '{"id":"123","status":"%s"}\n' "$VERDICT" ;;
+        log) echo '{"issues":["bad signature"]}' ;;
+        validate) [[ $VERDICT == Accepted ]] ;;
+        staple) return 0 ;;
+        *) return 1 ;;
+      esac
+    }
+  SH
+  run = lambda do |script, overrides|
+    out, err, status = Open3.capture3(env.merge(overrides), 'bash', '-c', stub + "source scripts/ci/#{script}.sh fixture.dmg")
+    raise 'Leaked secret' if secrets.any? { |key| (out + err).include?(env.fetch(key)) }
+    [status.success?, err]
+  end
+  cert = 'import-macos-certificate'
+  notary = 'notarize-macos'
+  (secrets + ['APPLE_TEAM_ID']).each do |key|
+    ok, err = run.call(key.start_with?('MACOS') ? cert : notary, key => '')
+    raise "Expected missing #{key}" if ok || !err.include?(key)
+  end
+  ok, = run.call(cert, 'APPLE_TEAM_ID' => 'OTHER')
+  raise 'Wrong team accepted' if ok
+  ok, err = run.call(cert, {})
+  raise "Identity selection failed: #{err}" unless ok && File.readlines(env['GITHUB_OUTPUT']).first == "identity=Example (TEAM)\n"
+  ok, err = run.call(notary, 'VERDICT' => 'Invalid')
+  raise 'Missing Apple diagnostics' if ok || !err.include?('bad signature')
+  ok, err = run.call(notary, 'VERDICT' => 'Accepted')
+  raise "Notarization failed: #{err}" unless ok
+  expected = ['notarytool submit', 'notarytool log', 'notarytool submit', 'stapler staple', 'stapler validate']
+  raise 'Wrong notarization sequence' unless File.readlines("#{dir}/calls").map(&:strip) == expected
+end

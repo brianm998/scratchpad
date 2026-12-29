@@ -46,6 +46,12 @@ jobs:
     uses: ./.github/workflows/package.yml
     with:
       version: ${{ needs.check.outputs.version }}
+      sign: true
+    secrets:
+      MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
 
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'

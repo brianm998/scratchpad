@@ -16,4 +16,13 @@ exename=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$installed/Con
 exe="$installed/Contents/MacOS/$exename"
 [[ -x "$exe" ]] || { echo "error: launcher $exe missing" >&2; exit 1; }
 echo "Launcher: $exe ($(uname -m))"
-smoke_start_and_check "$(mktemp)" "$exe"
+if [[ ${SIGNED:-false} == true ]]; then
+  codesign --verify --deep --strict "$installed"
+  spctl --assess --type execute "$installed"
+fi
+log=$(mktemp)
+smoke_start_and_check "$log" "$exe"
+# The picker is initialized at startup, but a JNA load failure is nonfatal.
+if [[ ${SIGNED:-false} == true ]] && grep -F 'Native share unavailable:' "$log" >&2; then
+  exit 1
+fi
