@@ -53,6 +53,8 @@ data class EditorText(
     val selectionEnd: Int = selectionStart,
     /** How the field wraps the text on screen, when the UI can tell; null means logical lines only. */
     val visual: VisualLines? = null,
+    /** Finished incremental searches shared by all fields, newest first; supplied by the UI like [visual]. */
+    val recentSearches: List<String> = emptyList(),
 ) {
     init {
         require(selectionStart in 0..text.length && selectionEnd in 0..text.length) { "selection outside text" }
@@ -101,6 +103,9 @@ sealed interface KeyEffect {
     data class WriteClipboard(val text: String) : KeyEffect
     data object FocusTitle : KeyEffect
     data object FocusBody : KeyEffect
+
+    /** An incremental search ended with this non-empty query; the UI adds it to the shared history. */
+    data class RememberSearch(val text: String) : KeyEffect
 }
 
 class KeyResult(

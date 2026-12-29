@@ -62,6 +62,7 @@ fun ModalTextField(
     containerModifier: Modifier = Modifier,
     isNewItem: Boolean = false,
     fillHeight: Boolean = false,
+    searchHistory: SearchHistory? = null,
     singleLine: Boolean = false,
     placeholder: @Composable (() -> Unit)? = null,
     indicator: @Composable (ModeState) -> Unit = { ModeIndicator(it, field, value.text) },
@@ -75,6 +76,13 @@ fun ModalTextField(
     var focused by remember { mutableStateOf(false) }
     val fieldFocus = scratchpad.desktop.platform.LocalTextFieldFocus.current
     androidx.compose.runtime.DisposableEffect(fieldFocus) { onDispose { fieldFocus.focused = false } }
+    /** Records the query of a search that [next] is about to end without a key result (click, focus loss, typing). */
+    fun remembering(next: () -> ModeState): ModeState {
+        val v = modeState.searchView(value.text)
+        val after = next()
+        if (v != null && after.searchView(value.text) == null) searchHistory?.remember(v.matched + v.failingPart)
+        return after
+    }
     CompositionLocalProvider(
         LocalTextSelectionColors provides TextSelectionColors(MaterialTheme.colorScheme.primary, REGION_COLOR),
     ) {
@@ -84,14 +92,16 @@ fun ModalTextField(
             value = value,
             onValueChange = { nv ->
                 if (nv.text == value.text && nv.selection != value.selection) {
-                    modeState = handler.interrupted(modeState)
+                    modeState = remembering { handler.interrupted(modeState) }
                 }
                 if (nv.text != value.text) {
-                    modeState = handler.onTextChanged(
-                        modeState,
-                        EditorText(value.text, value.selection.start, value.selection.end),
-                        EditorText(nv.text, nv.selection.start, nv.selection.end),
-                    )
+                    modeState = remembering {
+                        handler.onTextChanged(
+                            modeState,
+                            EditorText(value.text, value.selection.start, value.selection.end),
+                            EditorText(nv.text, nv.selection.start, nv.selection.end),
+                        )
+                    }
                 }
                 onValueChange(nv)
             },
@@ -112,7 +122,7 @@ fun ModalTextField(
                     placeholder = placeholder,
                 )
             },
-            modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = TextFieldDefaults.MinHeight).onSizeChanged { viewportHeight = it.height }.onFocusChanged { focused = it.isFocused; if (!it.isFocused) modeState = handler.interrupted(modeState); fieldFocus.focused = it.isFocused }.then(if (fillHeight) Modifier.weight(1f) else Modifier)
+            modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = TextFieldDefaults.MinHeight).onSizeChanged { viewportHeight = it.height }.onFocusChanged { focused = it.isFocused; if (!it.isFocused) modeState = remembering { handler.interrupted(modeState) }; fieldFocus.focused = it.isFocused }.then(if (fillHeight) Modifier.weight(1f) else Modifier)
                 .onPreviewKeyEvent { e ->
                 val typed = fieldFocus.typedEvents
                 if (typed.swallows(e.type)) return@onPreviewKeyEvent true
@@ -125,10 +135,11 @@ fun ModalTextField(
                 }
                 val r = handler.handle(
                     modeState, e.toKeyInput(),
-                    EditorText(value.text, value.selection.start, value.selection.end, layout?.let { LayoutLines(it, viewportHeight) }),
+                    EditorText(value.text, value.selection.start, value.selection.end, layout?.let { LayoutLines(it, viewportHeight) }, searchHistory?.entries.orEmpty()),
                     field, clipboard,
                 )
                 modeState = r.modeState
+                for (fx in r.effects) if (fx is KeyEffect.RememberSearch) searchHistory?.remember(fx.text)
                 typed.keyDown(r.consumed)
                 if (!r.consumed) {
                     // Shift+Enter / Shift+Backspace: the text field binds neither, so apply them like typing.
@@ -146,6 +157,7 @@ fun ModalTextField(
                     when (fx) {
                         is KeyEffect.WriteClipboard -> clipboard.write(fx.text)
                         KeyEffect.FocusTitle, KeyEffect.FocusBody -> onFocusEffect(fx)
+                        is KeyEffect.RememberSearch -> {}
                     }
                 }
                 true

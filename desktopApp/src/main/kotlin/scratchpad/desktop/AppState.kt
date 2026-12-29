@@ -96,6 +96,9 @@ class AppState(
         override fun write(text: String) = clipboard.setText(text)
     }
 
+    /** Emacs incremental-search history shared by all text fields; memory only. */
+    val searchHistory = scratchpad.desktop.ui.edit.SearchHistory()
+
     /** The chosen font family and size. */
     val fonts = scratchpad.desktop.ui.FontState(settingsRepo)
 

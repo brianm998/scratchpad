@@ -50,6 +50,10 @@ data class EmacsState(
     /** String of the last search in this field, repeated by C-s / C-r on an empty string. */
     val lastSearch: String? get() = searches.firstOrNull()
 
+    /** Searches to recall: the shared list [shared] (newest first) followed by this field's own, without duplicates. */
+    fun searchList(shared: List<String>): List<String> =
+        if (shared.isEmpty()) searches else (shared + searches).distinct().take(SEARCH_LIST_SIZE)
+
     fun withSearch(q: String): EmacsState =
         if (q.isEmpty()) this else copy(searches = (listOf(q) + searches.filter { it != q }).take(SEARCH_LIST_SIZE))
 
@@ -202,22 +206,26 @@ object EmacsKeyHandler : KeyHandler {
         val noMods = !input.ctrl && !input.alt && !input.cmd
         val ctrlOnly = input.ctrl && !input.alt && !input.cmd
         val ch = input.char ?: if (key == Keys.SPACE) ' ' else null
+        val list = st.searchList(text.recentSearches)
+        fun remembering(r: KeyResult) =
+            if (sr.string.isEmpty()) r
+            else KeyResult(r.text, r.modeState, r.consumed, r.effects + KeyEffect.RememberSearch(sr.string))
         return when {
-            ctrlOnly && (key == "s" || key == "r") -> upd(sr.repeat(key == "s", s, st.lastSearch))
+            ctrlOnly && (key == "s" || key == "r") -> upd(sr.repeat(key == "s", s, list.firstOrNull()))
             ctrlOnly && key == "g" -> {
                 val back = sr.dropFailing()
                 if (back != null) upd(back)
-                else KeyResult(text.copy(selectionStart = sr.origin, selectionEnd = sr.origin), endedNoSave.copy(inactiveMark = st.inactiveMark), true)
+                else remembering(KeyResult(text.copy(selectionStart = sr.origin, selectionEnd = sr.origin), endedNoSave.copy(inactiveMark = st.inactiveMark), true))
             }
             ctrlOnly && key == "w" -> upd(sr.addWord(s))
             ctrlOnly && key == "y" -> clipboard.read()?.takeIf { it.isNotEmpty() }?.let { upd(sr.add(it, s)) } ?: KeyResult(text, st, true)
             input.alt && !input.ctrl && !input.cmd && key == "c" -> upd(sr.toggleCase(s))
             input.alt && !input.ctrl && !input.cmd && (key == "p" || key == "n") ->
-                sr.recall(key == "p", st.searches, s)?.let(::upd) ?: KeyResult(text, st, true)
+                sr.recall(key == "p", list, s)?.let(::upd) ?: KeyResult(text, st, true)
             noMods && key == Keys.BACKSPACE -> sr.back()?.let(::upd) ?: KeyResult(text, st, true)
-            noMods && (key == Keys.ENTER || key == Keys.ESCAPE) -> KeyResult(at(sr), ended, true)
+            noMods && (key == Keys.ENTER || key == Keys.ESCAPE) -> remembering(KeyResult(at(sr), ended, true))
             noMods && ch != null && !ch.isISOControl() -> upd(sr.type(ch, s))
-            else -> handleInner(ended, input, at(sr), field, clipboard)
+            else -> remembering(handleInner(ended, input, at(sr), field, clipboard))
         }
     }
 

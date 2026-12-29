@@ -95,14 +95,15 @@ data class EmacsSearch(
     /** C-s ([fwd] true) or C-r: the next match, wrapping when the search is already failing in that direction. */
     fun repeat(fwd: Boolean, text: String, last: String?): EmacsSearch {
         val q = string.ifEmpty { last.orEmpty() }
-        if (q.isEmpty()) return this
+        if (q.isEmpty()) return copy(forward = fwd)
         val wrap = failing && fwd == forward
         val at = when {
             wrap -> if (fwd) findForward(text, q, 0, caseFold) else findBackward(text, q, text.length, caseFold)
             fwd -> findForward(text, q, cursor, caseFold)
             else -> findBackward(text, q, cursor, caseFold)
         }
-        return if (at != null) found(q, at, fwd, wrap) else missed(q, fwd)
+        val r = if (at != null) found(q, at, fwd, wrap) else missed(q, fwd)
+        return if (string.isEmpty()) r.copy(recalled = 0) else r
     }
 
     /** Backspace: the step before the last one, or null at the very start. */
