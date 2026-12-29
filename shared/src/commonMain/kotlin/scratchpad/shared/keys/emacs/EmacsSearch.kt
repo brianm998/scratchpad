@@ -1,6 +1,7 @@
 package scratchpad.shared.keys.emacs
 
 import scratchpad.shared.keys.SearchView
+import scratchpad.shared.keys.TextOps
 
 /**
  * Immutable state of an emacs incremental search (C-s / C-r), with the pure functions that advance it.
@@ -21,7 +22,14 @@ data class EmacsSearch(
     val failing: Boolean = false,
     val wrapped: Boolean = false,
     val history: List<EmacsSearch> = emptyList(),
+    /** M-c override of the case rule: true ignores case, false is exact; null follows the upper-case rule. */
+    val caseFold: Boolean? = null,
+    /** Index in the search list of the string recalled by M-p / M-n; -1 when typed. */
+    val recalled: Int = -1,
 ) {
+    /** Whether this search ignores case now. */
+    val folding: Boolean get() = caseFold ?: folds(string)
+
     private fun pushed() = history + copy(history = emptyList())
 
     private fun found(q: String, at: Int, fwd: Boolean, didWrap: Boolean) = copy(
@@ -36,11 +44,52 @@ data class EmacsSearch(
     )
 
     /** Adds [c] to the string and retries from the start of the current match. */
-    fun type(c: Char, text: String): EmacsSearch {
-        val q = string + c
-        val at = if (forward) findForward(text, q, matchStart ?: cursor)
-        else findBackward(text, q, matchStart?.plus(q.length) ?: cursor)
-        return if (at != null) found(q, at, forward, false) else missed(q, forward)
+    fun type(c: Char, text: String): EmacsSearch = add(c.toString(), text, fold = null)
+
+    /** Adds [piece] (lower-cased when the search ignores case) and retries from the start of the current match. */
+    fun add(piece: String, text: String, fold: Boolean? = folding): EmacsSearch {
+        if (piece.isEmpty()) return this
+        val q = string + if (fold == true) piece.lowercase() else piece
+        val at = if (forward) findForward(text, q, matchStart ?: cursor, caseFold)
+        else findBackward(text, q, matchStart?.plus(q.length) ?: cursor, caseFold)
+        return (if (at != null) found(q, at, forward, false) else missed(q, forward)).copy(recalled = -1)
+    }
+
+    /** C-w: the text from the end of the match through the end of the next word, or one character. */
+    fun addWord(text: String): EmacsSearch {
+        val from = matchEnd ?: cursor
+        if (from >= text.length) return this
+        val end = TextOps.emacsWordForward(text, from)
+        val isWord = end > from && TextOps.emacsWordBackward(text, end) <= from
+        return add(text.substring(from, if (isWord) end else from + 1), text)
+    }
+
+    /** M-c: switches case sensitivity and searches again from the start of the current match. */
+    fun toggleCase(text: String): EmacsSearch {
+        val flipped = copy(caseFold = !folding, history = pushed())
+        if (string.isEmpty()) return flipped
+        val at = if (forward) findForward(text, string, matchStart ?: cursor, flipped.caseFold)
+        else findBackward(text, string, matchStart?.plus(string.length) ?: cursor, flipped.caseFold)
+        return if (at != null) flipped.copy(
+            cursor = if (forward) at + string.length else at, matchStart = at, matchEnd = at + string.length,
+            matchedLen = string.length, failing = false,
+        ) else flipped.copy(failing = true, matchedLen = if (failing) matchedLen else string.length)
+    }
+
+    /** M-p ([older] true) / M-n: replaces the string by a neighbour in [searches]; null at either end. */
+    fun recall(older: Boolean, searches: List<String>, text: String): EmacsSearch? {
+        val i = if (older) recalled + 1 else recalled - 1
+        if (i < 0 || i >= searches.size) return null
+        val q = searches[i]
+        val at = if (forward) findForward(text, q, origin, caseFold) else findBackward(text, q, origin, caseFold)
+        val base = copy(
+            string = q, recalled = i, wrapped = false, history = pushed(),
+            matchStart = null, matchEnd = null, cursor = origin,
+        )
+        return if (at != null) base.copy(
+            cursor = if (forward) at + q.length else at, matchStart = at, matchEnd = at + q.length,
+            matchedLen = q.length, failing = false,
+        ) else base.copy(failing = true, matchedLen = 0)
     }
 
     /** C-s ([fwd] true) or C-r: the next match, wrapping when the search is already failing in that direction. */
@@ -49,9 +98,9 @@ data class EmacsSearch(
         if (q.isEmpty()) return this
         val wrap = failing && fwd == forward
         val at = when {
-            wrap -> if (fwd) findForward(text, q, 0) else findBackward(text, q, text.length)
-            fwd -> findForward(text, q, cursor)
-            else -> findBackward(text, q, cursor)
+            wrap -> if (fwd) findForward(text, q, 0, caseFold) else findBackward(text, q, text.length, caseFold)
+            fwd -> findForward(text, q, cursor, caseFold)
+            else -> findBackward(text, q, cursor, caseFold)
         }
         return if (at != null) found(q, at, fwd, wrap) else missed(q, fwd)
     }
@@ -73,7 +122,7 @@ data class EmacsSearch(
         failing = failing,
         wrapped = wrapped,
         current = if (matchStart != null && matchEnd != null && !failing) matchStart until matchEnd else null,
-        all = allMatches(text, string),
+        all = allMatches(text, string, caseFold),
     )
 
     companion object {
@@ -85,27 +134,27 @@ data class EmacsSearch(
             return true
         }
 
-        fun findForward(text: String, q: String, from: Int): Int? {
+        fun findForward(text: String, q: String, from: Int, caseFold: Boolean? = null): Int? {
             if (q.isEmpty()) return null
-            val fold = folds(q)
+            val fold = caseFold ?: folds(q)
             for (i in from.coerceAtLeast(0)..text.length - q.length) if (matchesAt(text, q, i, fold)) return i
             return null
         }
 
         /** The last match that ends at or before [maxEnd]. */
-        fun findBackward(text: String, q: String, maxEnd: Int): Int? {
+        fun findBackward(text: String, q: String, maxEnd: Int, caseFold: Boolean? = null): Int? {
             if (q.isEmpty()) return null
-            val fold = folds(q)
+            val fold = caseFold ?: folds(q)
             for (i in minOf(maxEnd, text.length) - q.length downTo 0) if (matchesAt(text, q, i, fold)) return i
             return null
         }
 
         /** All non-overlapping matches of [q] in [text], in order. */
-        fun allMatches(text: String, q: String): List<IntRange> {
+        fun allMatches(text: String, q: String, caseFold: Boolean? = null): List<IntRange> {
             val out = mutableListOf<IntRange>()
             var from = 0
             while (true) {
-                val at = findForward(text, q, from) ?: break
+                val at = findForward(text, q, from, caseFold) ?: break
                 out += at until at + q.length
                 from = at + q.length
             }

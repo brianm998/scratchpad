@@ -39,15 +39,22 @@ data class EmacsState(
     val countDigits: Boolean = false,
     /** Active incremental search, null when not searching. */
     val search: EmacsSearch? = null,
-    /** String of the last search in this field, repeated by C-s / C-r on an empty string. */
-    val lastSearch: String? = null,
+    /** The last [SEARCH_LIST_SIZE] search strings, newest first, without duplicates. */
+    val searches: List<String> = emptyList(),
 ) : ModeState {
+    /** String of the last search in this field, repeated by C-s / C-r on an empty string. */
+    val lastSearch: String? get() = searches.firstOrNull()
+
+    fun withSearch(q: String): EmacsState =
+        if (q.isEmpty()) this else copy(searches = (listOf(q) + searches.filter { it != q }).take(SEARCH_LIST_SIZE))
+
     override fun markAnchor(): Int? = mark
 
     override fun searchView(text: String): SearchView? = search?.view(text)
 }
 
 private const val KILL_RING_SIZE = 10
+const val SEARCH_LIST_SIZE = 16
 
 private val MODIFIER_KEYS = setOf(
     "ctrlleft", "ctrlright", "shiftleft", "shiftright", "altleft", "altright", "metaleft", "metaright",
@@ -60,7 +67,7 @@ object EmacsKeyHandler : KeyHandler {
     override fun onTextChanged(state: ModeState, old: EditorText, new: EditorText): ModeState {
         val st = state as? EmacsState ?: EmacsState()
         if (old.text == new.text) return st.copy(typing = false)
-        if (st.search != null) return onTextChanged(st.copy(search = null, lastSearch = st.search.string.ifEmpty { st.lastSearch }), old, new)
+        if (st.search != null) return onTextChanged(st.copy(search = null).withSearch(st.search.string), old, new)
         val insert = new.text.length > old.text.length && !new.hasSelection
         return if (insert && st.typing) st.copy(mark = null, prefix = null, yankStart = null)
         else st.copy(
@@ -130,10 +137,11 @@ object EmacsKeyHandler : KeyHandler {
         val s = text.text
         fun at(n: EmacsSearch) = text.copy(selectionStart = n.cursor, selectionEnd = n.cursor)
         fun upd(n: EmacsSearch) = KeyResult(at(n), st.copy(search = n), true)
-        val ended = st.copy(
-            search = null, lastSearch = sr.string.ifEmpty { st.lastSearch }, killText = null, goalColumn = null,
+        val endedNoSave = st.copy(
+            search = null, killText = null, goalColumn = null,
             typing = false, prefix = null, yankStart = null, count = null, countNegative = false, countDigits = false,
         )
+        val ended = endedNoSave.withSearch(sr.string)
         val key = input.key
         val noMods = !input.ctrl && !input.alt && !input.cmd
         val ctrlOnly = input.ctrl && !input.alt && !input.cmd
@@ -142,8 +150,13 @@ object EmacsKeyHandler : KeyHandler {
             ctrlOnly && (key == "s" || key == "r") -> upd(sr.repeat(key == "s", s, st.lastSearch))
             ctrlOnly && key == "g" -> {
                 val back = sr.dropFailing()
-                if (back != null) upd(back) else KeyResult(text.copy(selectionStart = sr.origin, selectionEnd = sr.origin), ended, true)
+                if (back != null) upd(back) else KeyResult(text.copy(selectionStart = sr.origin, selectionEnd = sr.origin), endedNoSave, true)
             }
+            ctrlOnly && key == "w" -> upd(sr.addWord(s))
+            ctrlOnly && key == "y" -> clipboard.read()?.takeIf { it.isNotEmpty() }?.let { upd(sr.add(it, s)) } ?: KeyResult(text, st, true)
+            input.alt && !input.ctrl && !input.cmd && key == "c" -> upd(sr.toggleCase(s))
+            input.alt && !input.ctrl && !input.cmd && (key == "p" || key == "n") ->
+                sr.recall(key == "p", st.searches, s)?.let(::upd) ?: KeyResult(text, st, true)
             noMods && key == Keys.BACKSPACE -> sr.back()?.let(::upd) ?: KeyResult(text, st, true)
             noMods && (key == Keys.ENTER || key == Keys.ESCAPE) -> KeyResult(at(sr), ended, true)
             noMods && ch != null && !ch.isISOControl() -> upd(sr.type(ch, s))
