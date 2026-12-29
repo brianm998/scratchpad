@@ -64,10 +64,24 @@ data class EditorText(
 
 enum class FieldKind { TITLE, BODY }
 
+/** An incremental search as the UI draws it. Ranges are [start, end) offsets written as `start until end`. */
+data class SearchView(
+    val forward: Boolean,
+    val matched: String,
+    val failingPart: String,
+    val failing: Boolean,
+    val wrapped: Boolean,
+    val current: IntRange?,
+    val all: List<IntRange>,
+)
+
 /** State a handler keeps between keystrokes. Each handler defines its own subtypes. */
 interface ModeState {
     /** Offset of an active emacs mark: the region between it and the cursor is shown highlighted. */
     fun markAnchor(): Int? = null
+
+    /** What the UI needs to draw an incremental search over [text]; null when none is active. */
+    fun searchView(text: String): SearchView? = null
 
     /** Stateless: used by the native handler and as the initial state. */
     object None : ModeState

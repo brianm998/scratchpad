@@ -28,20 +28,21 @@ internal class FakeClip(var content: String? = null) : ClipboardPort {
 }
 
 /** Drives the handler over a sequence of keys like the desktop glue does, applying clipboard effects. */
-internal class Session(start: String, val clip: FakeClip = FakeClip()) {
+internal class Session(start: String, val clip: FakeClip = FakeClip(), val field: FieldKind = FieldKind.BODY) {
     var text = EditorText(start.replace("|", ""), start.indexOf('|').let { if (it < 0) start.length else it })
     var state: ModeState = EmacsState()
 
-    fun key(input: KeyInput) {
-        val r = EmacsKeyHandler.handle(state, input, text, FieldKind.BODY, clip)
+    fun key(input: KeyInput): Boolean {
+        val r = EmacsKeyHandler.handle(state, input, text, field, clip)
         state = r.modeState
         text = r.text
         r.effects.forEach { if (it is KeyEffect.WriteClipboard) clip.write(it.text) }
+        return r.consumed
     }
 
     fun type(chars: String) {
         for (c in chars) {
-            key(KeyInput(c.toString(), c))
+            if (key(KeyInput(c.toString(), c))) continue
             val old = text
             val nt = EditorText(old.text.substring(0, old.selectionStart) + c + old.text.substring(old.selectionEnd), old.selectionStart + 1)
             text = nt
