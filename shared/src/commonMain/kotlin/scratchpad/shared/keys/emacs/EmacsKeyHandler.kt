@@ -41,6 +41,11 @@ data class EmacsState(
     val search: EmacsSearch? = null,
     /** The last [SEARCH_LIST_SIZE] search strings, newest first, without duplicates. */
     val searches: List<String> = emptyList(),
+    /**
+     * Inactive mark: where the last search began. Never highlighted ([markAnchor] ignores it); only
+     * C-x C-x uses it, when there is no active mark.
+     */
+    val inactiveMark: Int? = null,
 ) : ModeState {
     /** String of the last search in this field, repeated by C-s / C-r on an empty string. */
     val lastSearch: String? get() = searches.firstOrNull()
@@ -56,6 +61,29 @@ data class EmacsState(
 private const val KILL_RING_SIZE = 10
 const val SEARCH_LIST_SIZE = 16
 
+/**
+ * Moves offset [off] across the edit that turned [old] into [new]: unchanged when the edit is wholly
+ * after it, shifted by the length change when wholly before, moved to the start of the edit when it
+ * covers it. The result stays within [new].
+ */
+internal fun shiftOffset(off: Int, old: String, new: String): Int {
+    if (old == new) return off.coerceIn(0, new.length)
+    val max = minOf(old.length, new.length)
+    var p = 0
+    while (p < max && old[p] == new[p]) p++
+    var q = 0
+    while (q < max - p && old[old.length - 1 - q] == new[new.length - 1 - q]) q++
+    val r = when {
+        off <= p -> off
+        off >= old.length - q -> off + (new.length - old.length)
+        else -> p
+    }
+    return r.coerceIn(0, new.length)
+}
+
+private fun EmacsState.shiftedInactive(old: String, new: String): EmacsState =
+    if (inactiveMark == null) this else copy(inactiveMark = shiftOffset(inactiveMark, old, new))
+
 private val MODIFIER_KEYS = setOf(
     "ctrlleft", "ctrlright", "shiftleft", "shiftright", "altleft", "altright", "metaleft", "metaright",
 )
@@ -67,7 +95,17 @@ object EmacsKeyHandler : KeyHandler {
     override fun onTextChanged(state: ModeState, old: EditorText, new: EditorText): ModeState {
         val st = state as? EmacsState ?: EmacsState()
         if (old.text == new.text) return st.copy(typing = false)
-        if (st.search != null) return onTextChanged(st.copy(search = null).withSearch(st.search.string), old, new)
+        if (st.search != null) {
+            val ending = st.copy(
+                search = null,
+                inactiveMark = if (st.mark == null && st.search.cursor != st.search.origin) st.search.origin else st.inactiveMark,
+            ).withSearch(st.search.string)
+            return onTextChanged(ending, old, new)
+        }
+        return changed(st.shiftedInactive(old.text, new.text), old, new)
+    }
+
+    private fun changed(st: EmacsState, old: EditorText, new: EditorText): ModeState {
         val insert = new.text.length > old.text.length && !new.hasSelection
         return if (insert && st.typing) st.copy(mark = null, prefix = null, yankStart = null)
         else st.copy(
@@ -77,6 +115,19 @@ object EmacsKeyHandler : KeyHandler {
     }
 
     override fun handle(
+        state: ModeState,
+        input: KeyInput,
+        text: EditorText,
+        field: FieldKind,
+        clipboard: ClipboardPort,
+    ): KeyResult {
+        val r = handleInner(state, input, text, field, clipboard)
+        val rs = r.modeState as? EmacsState ?: return r
+        if (rs.inactiveMark == null || r.text.text == text.text) return r
+        return KeyResult(r.text, rs.shiftedInactive(text.text, r.text.text), r.consumed, r.effects)
+    }
+
+    private fun handleInner(
         state: ModeState,
         input: KeyInput,
         text: EditorText,
@@ -138,6 +189,7 @@ object EmacsKeyHandler : KeyHandler {
         fun at(n: EmacsSearch) = text.copy(selectionStart = n.cursor, selectionEnd = n.cursor)
         fun upd(n: EmacsSearch) = KeyResult(at(n), st.copy(search = n), true)
         val endedNoSave = st.copy(
+            inactiveMark = if (st.mark == null && sr.cursor != sr.origin) sr.origin else st.inactiveMark,
             search = null, killText = null, goalColumn = null,
             typing = false, prefix = null, yankStart = null, count = null, countNegative = false, countDigits = false,
         )
@@ -150,7 +202,8 @@ object EmacsKeyHandler : KeyHandler {
             ctrlOnly && (key == "s" || key == "r") -> upd(sr.repeat(key == "s", s, st.lastSearch))
             ctrlOnly && key == "g" -> {
                 val back = sr.dropFailing()
-                if (back != null) upd(back) else KeyResult(text.copy(selectionStart = sr.origin, selectionEnd = sr.origin), endedNoSave, true)
+                if (back != null) upd(back)
+                else KeyResult(text.copy(selectionStart = sr.origin, selectionEnd = sr.origin), endedNoSave.copy(inactiveMark = st.inactiveMark), true)
             }
             ctrlOnly && key == "w" -> upd(sr.addWord(s))
             ctrlOnly && key == "y" -> clipboard.read()?.takeIf { it.isNotEmpty() }?.let { upd(sr.add(it, s)) } ?: KeyResult(text, st, true)
@@ -160,7 +213,7 @@ object EmacsKeyHandler : KeyHandler {
             noMods && key == Keys.BACKSPACE -> sr.back()?.let(::upd) ?: KeyResult(text, st, true)
             noMods && (key == Keys.ENTER || key == Keys.ESCAPE) -> KeyResult(at(sr), ended, true)
             noMods && ch != null && !ch.isISOControl() -> upd(sr.type(ch, s))
-            else -> handle(ended, input, at(sr), field, clipboard)
+            else -> handleInner(ended, input, at(sr), field, clipboard)
         }
     }
 
@@ -350,8 +403,11 @@ object EmacsKeyHandler : KeyHandler {
                 return when {
                     input.key == "g" && input.ctrl -> KeyResult(text, keep, true)
                     input.ctrl && !input.alt && k == "x" ->
-                        if (mark == null) KeyResult(text, keep, true)
-                        else KeyResult(EditorText(s, mark), keep.copy(mark = pos), true)
+                        if (mark == null) {
+                            val im = st.inactiveMark
+                            if (im == null) KeyResult(text, keep, true)
+                            else KeyResult(EditorText(s, im.coerceIn(0, s.length)), keep.copy(mark = pos, inactiveMark = null), true)
+                        } else KeyResult(EditorText(s, mark), keep.copy(mark = pos), true)
                     !input.ctrl && !input.alt && k == "h" -> select(0, s.length)
                     k == "u" -> {
                         val (prev, rest) = st.undo.pop() ?: return KeyResult(text, keep, true)
@@ -383,7 +439,7 @@ object EmacsKeyHandler : KeyHandler {
                 Keys.END -> "e"
                 else -> null
             }
-            if (equiv != null) return handle(state, KeyInput(equiv, null, ctrl = true), text, field, clipboard)
+            if (equiv != null) return handleInner(state, KeyInput(equiv, null, ctrl = true), text, field, clipboard)
         }
 
         if (input.ctrl && input.alt && (input.key == "f" || input.key == "b")) {
