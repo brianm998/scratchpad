@@ -16,6 +16,31 @@ class AttachmentKindTest {
         expected.forEach { (n, k) -> assertEquals(k, AttachmentKind.fromFileName(n), n) }
     }
 
+    @Test fun classifiesUnknownTarCompoundNamesByLastExtension() {
+        // Only the compound forms the archive table knows are treated as tar.*
+        assertEquals("txt", AttachmentKind.extension("backup.tar.txt"))
+        assertEquals(AttachmentKind.TEXT, AttachmentKind.fromFileName("backup.tar.txt"))
+        assertEquals("pdf", AttachmentKind.extension("notes.tar.pdf"))
+        assertEquals(AttachmentKind.PDF, AttachmentKind.fromFileName("notes.tar.pdf"))
+        assertEquals("docx", AttachmentKind.extension("x.tar.docx"))
+        assertEquals(AttachmentKind.GENERIC, AttachmentKind.fromFileName("x.tar.docx"))
+        assertEquals("xyz", AttachmentKind.extension("x.tar.xyz"))
+        assertEquals(AttachmentKind.GENERIC, AttachmentKind.fromFileName("x.tar.xyz"))
+        assertEquals("txt", AttachmentKind.extension("dir/backup.tar.txt"))
+        assertEquals(AttachmentKind.TEXT, AttachmentKind.fromFileName("dir/backup.tar.txt"))
+    }
+
+    @Test fun keepsKnownTarCompoundNamesAsArchives() {
+        val expected = mapOf(
+            "a.tar.gz" to "tar.gz", "a.tar.bz2" to "tar.bz2", "a.tar.xz" to "tar.xz",
+            "a.tar" to "tar", "a.tgz" to "tgz",
+        )
+        expected.forEach { (name, ext) ->
+            assertEquals(ext, AttachmentKind.extension(name), name)
+            assertEquals(AttachmentKind.ARCHIVE, AttachmentKind.fromFileName(name), name)
+        }
+    }
+
     @Test fun classifiesByMime() {
         assertEquals(AttachmentKind.IMAGE, AttachmentKind.fromMime("image/png"))
         assertEquals(AttachmentKind.PDF, AttachmentKind.fromMime("application/pdf"))

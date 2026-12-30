@@ -11,6 +11,7 @@ enum class AttachmentKind {
             "application/vnd.rar", "application/x-bzip2", "application/x-xz",
         )
         private val archiveExts = setOf("zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "tar.gz", "tar.bz2", "tar.xz")
+        private val compoundArchiveExts = archiveExts.filter { it.startsWith("tar.") }.toSet()
         private val extKinds: Map<String, AttachmentKind> = buildMap {
             listOf("png", "jpg", "jpeg", "gif", "bmp", "webp", "heic", "svg", "tif", "tiff").forEach { put(it, IMAGE) }
             listOf("mp4", "mov", "m4v", "avi", "mkv", "webm", "wmv").forEach { put(it, VIDEO) }
@@ -20,12 +21,19 @@ enum class AttachmentKind {
             archiveExts.forEach { put(it, ARCHIVE) }
         }
 
-        /** The extension of [fileName], recognising the compound "tar.*" forms; lower case, no dot. */
+        /**
+         * The extension of [fileName]; lower case, no dot. Only the compound archive
+         * forms the archive table knows (`tar.gz`, `tar.bz2`, `tar.xz`) are returned
+         * as `tar.*`; every other name gives its plain last extension, so
+         * `backup.tar.txt` is `txt` and `notes.tar.pdf` is `pdf`.
+         */
         fun extension(fileName: String): String {
             val lower = fileName.substringAfterLast('/').substringAfterLast('\\').lowercase()
             if (!lower.contains('.')) return ""
             val ext = lower.substringAfterLast('.')
-            if (lower.substringBeforeLast('.').endsWith(".tar")) return "tar.$ext"
+            if (lower.substringBeforeLast('.').endsWith(".tar") && "tar.$ext" in compoundArchiveExts) {
+                return "tar.$ext"
+            }
             return ext
         }
 
