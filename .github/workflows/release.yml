@@ -1,0 +1,92 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Installer version for a dry run (X.Y.Z)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.validate.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require tagged commit on main
+        if: github.event_name == 'push'
+        run: |
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main || {
+            echo 'The tagged commit must be on main.' >&2
+            exit 1
+          }
+      - id: validate
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          version=$(bash scripts/release-version.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: check
+    uses: ./.github/workflows/test.yml
+
+  package:
+    needs: [check, test]
+    uses: ./.github/workflows/package.yml
+    with:
+      version: ${{ needs.check.outputs.version }}
+      sign: true
+    secrets:
+      MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [check, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ScratchPad-${{ needs.check.outputs.version }}-*
+          merge-multiple: true
+          skip-decompress: true
+      - name: Create or refresh draft
+        shell: bash
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          installers=( "ScratchPad-${TAG#v}-"{macos-arm64.dmg,macos-x64.dmg,windows-x64.msi,linux-x64.deb} )
+          sha256sum "${installers[@]}" > SHA256SUMS.txt
+          files=( "${installers[@]}" SHA256SUMS.txt )
+
+          # The list includes drafts with a write token. A failed lookup must stop the run.
+          state=$(gh api --paginate 'repos/{owner}/{repo}/releases' |
+            jq -sr --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)] |
+              if length == 0 then "new"
+              elif length == 1 and .[0].draft == true then "draft"
+              else "protected" end')
+          case "$state" in
+            new) gh release create "$TAG" --draft --verify-tag --generate-notes "${files[@]}" ;;
+            draft) gh release upload "$TAG" --clobber "${files[@]}" ;;
+            *) echo "Refusing to modify a published or ambiguous release for $TAG" >&2; exit 1 ;;
+          esac

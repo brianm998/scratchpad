@@ -289,6 +289,9 @@ still work as app shortcuts in native mode and outside a text field).
   density font scale. The choice persists in settings.
 - **Automated UI tests** → Offscreen Compose UI tests only; nothing is
   shown on the Mac's screen during automated runs.
+- **Releases** → Made by pushing a `vX.Y.Z` tag on a commit on `main`. The
+  tag builds a draft GitHub release that the owner publishes. Packages: macOS
+  arm64 and x64 dmg, Windows x64 msi, Linux x64 deb.
 
 ## Open questions
 
