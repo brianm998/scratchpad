@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+task = 4696
+project = "scratchpad"
+head = "b55b530eae302f8b19b362296a551d8f185e89a7"
+step = "explore"
+title = "MASON: select a full JDK 21 with jpackage for desktop builds on marmot"
+body = """
+testing: smoke
+
+In MASON's marmot runner environment, select a full JDK 21 for Compose Desktop packaging. Verify that JAVA_HOME/bin/jpackage --version works and :desktopApp:checkRuntime passes. Keep ScratchPad's build configuration portable.
+
+## Evidence
+ScratchPad #4690 offline createDistributable on marmot (arm64) failed at :desktopApp:checkRuntime with 'jpackage' is missing, JDK distribution path /Applications/Android Studio.app/Contents/jbr/Contents/Home.
+
+_Filed by the agent of task #4690._"""
+expect = ["The result takes the owner's correction into account: Temurin 21.0.13.1 arm64 (Eclipse Adoptium) is now installed on marmot and pronghorn at /Library/Java/JavaVirtualMachines/temurin-21.jdk; #4722 has landed. The runtime smoke you were blocked on has been run on marmot on 2026-12-29, on this branch (f87b36a) merged with origin/main 173fced, as user brian"]
