@@ -1,5 +1,6 @@
 # Exercise the workflow's Bash with fixture installers, without invoking Gradle.
 require 'fileutils'
+require 'open3'
 require 'tmpdir'
 require 'yaml'
 
@@ -48,8 +49,61 @@ job.fetch('strategy').fetch('matrix').fetch('include').each do |row|
 end
 raise 'Missing runners' unless targets.empty?
 
+# The license is compared in the installed app, on every system: no workflow
+# step may look for it under the build folder, and each smoke script must run
+# check_license before it starts the app.
+steps.each do |step|
+  body = step['run'].to_s
+  raise 'package.yml still checks the build folder for LICENSE' \
+    if body.include?('binaries/main/app') && body.include?('LICENSE')
+end
+%w[smoke-linux smoke-windows smoke-macos].each do |name|
+  text = File.read("scripts/ci/#{name}.sh")
+  checked = text.index('check_license')
+  started = text.index('smoke_start_and_check')
+  raise "#{name} must check the license before starting the app" \
+    unless checked && started && checked < started
+end
+
+# Exercise check_license on fixture folders without opening a window.
+Dir.mktmpdir do |dir|
+  check = lambda do |folder|
+    env = { 'GITHUB_ACTIONS' => 'true', 'FOLDER' => folder }
+    _, error, status = Open3.capture3(env, 'bash', '-c',
+                                      'source scripts/ci/smoke-common.sh && check_license "$FOLDER"')
+    [status.success?, error]
+  end
+  install_license = lambda do |folder|
+    FileUtils.mkdir_p("#{folder}/lib/app/resources")
+    FileUtils.cp('LICENSE', "#{folder}/lib/app/resources/LICENSE")
+  end
+
+  good = "#{dir}/app"
+  install_license.call(good)
+  ok, error = check.call(good)
+  raise "Matching license rejected: #{error}" unless ok
+
+  spaced = "#{dir}/app folder with space"
+  install_license.call(spaced)
+  ok, error = check.call(spaced)
+  raise "Matching license rejected for a spaced folder: #{error}" unless ok
+
+  FileUtils.mkdir_p("#{dir}/empty")
+  ok, error = check.call("#{dir}/empty")
+  raise 'Missing license accepted' if ok
+  raise 'Missing-license error lacks detail' \
+    unless error.include?('error:') && error.include?("#{dir}/empty")
+
+  changed = "#{dir}/changed"
+  install_license.call(changed)
+  File.open("#{changed}/lib/app/resources/LICENSE", 'ab') { |f| f.write("\nextra\n") }
+  ok, error = check.call(changed)
+  raise 'Changed license accepted' if ok
+  raise 'Changed-license error lacks detail' \
+    unless error.include?('error:') && error.include?(changed)
+end
+
 # Exercise release validation and the actual publish step without a token or network.
-require 'open3'
 require 'digest'
 def validate(event, value, expected)
   env = { 'GITHUB_EVENT_NAME' => event, 'GITHUB_REF_NAME' => value, 'VERSION' => value }

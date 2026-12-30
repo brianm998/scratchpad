@@ -20,6 +20,7 @@ if [[ ${SIGNED:-false} == true ]]; then
   codesign --verify --deep --strict "$installed"
   spctl --assess --type execute "$installed"
 fi
+check_license "$installed"
 log=$(mktemp)
 smoke_start_and_check "$log" "$exe"
 # The picker is initialized at startup, but a JNA load failure is nonfatal.

@@ -106,10 +106,6 @@ jobs:
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
         run: bash scripts/ci/notarize-macos.sh "$INSTALLER"
-      - name: Verify the packaged license
-        run: |
-          license=$(find desktopApp/build/compose/binaries/main/app -path '*/resources/LICENSE' -print -quit)
-          cmp LICENSE "$license"
       - name: Verify macOS launcher architecture
         if: runner.os == 'macOS'
         env:
