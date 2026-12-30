@@ -22,4 +22,5 @@ dir=$(cygpath -u "$dir")
 exe=$(find "$dir" -maxdepth 2 -name '*.exe' ! -iname 'unins*' | head -n 1)
 [[ -n "$exe" ]] || { echo "error: no exe under $dir" >&2; exit 1; }
 echo "Launcher: $exe"
+check_license "$dir"
 smoke_start_and_check "$(mktemp)" "$exe"

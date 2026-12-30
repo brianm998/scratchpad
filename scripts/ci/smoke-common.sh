@@ -6,6 +6,27 @@ if [[ "${GITHUB_ACTIONS:-}" != "true" ]]; then
   exit 1
 fi
 
+# check_license <folder>
+# Finds a file whose path ends in /resources/LICENSE below <folder> and
+# compares it with the repository's LICENSE (found from this script's own
+# location, not the current folder). Prints an error naming <folder> and
+# returns 1 when the file is missing or differs.
+check_license() {
+  local folder=${1:?usage: check_license <folder>}
+  local root found
+  root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+  found=$(find "$folder" -path '*/resources/LICENSE' -type f -print -quit)
+  if [[ -z "$found" ]]; then
+    echo "error: no resources/LICENSE under $folder" >&2
+    return 1
+  fi
+  if ! cmp -s "$root/LICENSE" "$found"; then
+    echo "error: $found differs from $root/LICENSE" >&2
+    return 1
+  fi
+  echo "ok: the license under $folder matches the repository license"
+}
+
 # smoke_start_and_check <log> <command...>
 # Starts the app with SCRATCHPAD_HOME set to a new temporary folder, waits up to
 # 60 seconds for scratchpad.db, checks the process is still alive a few seconds

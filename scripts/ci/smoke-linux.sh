@@ -10,4 +10,5 @@ name=$(dpkg-deb -f "$deb" Package)
 exe=$(dpkg -L "$name" | grep -E '/bin/[^/]+$' | head -n 1)
 [[ -x "$exe" ]] || { echo "error: no launcher found in package $name" >&2; exit 1; }
 echo "Launcher: $exe"
+check_license "$(dirname "$(dirname "$exe")")"
 smoke_start_and_check "$(mktemp)" xvfb-run -a "$exe"
