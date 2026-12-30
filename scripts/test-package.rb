@@ -65,6 +65,15 @@ end
     unless checked && started && checked < started
 end
 
+# The package's postinst calls xdg-desktop-menu, which needs a writable system
+# menu directory; the headless runner has none, so smoke-linux.sh must create
+# it before installing the .deb.
+linux = File.read('scripts/ci/smoke-linux.sh')
+mkdir = linux.index('/usr/share/desktop-directories')
+install = linux.index('apt-get install')
+raise 'smoke-linux.sh must create /usr/share/desktop-directories before installing' \
+  unless mkdir && install && mkdir < install
+
 # Exercise check_license on fixture folders without opening a window.
 Dir.mktmpdir do |dir|
   check = lambda do |folder|
