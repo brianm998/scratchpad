@@ -5,6 +5,9 @@ source "$(dirname "$0")/smoke-common.sh"
 deb=${1:?usage: smoke-linux.sh <package.deb>}
 deb=$(realpath "$deb")
 
+# xdg-desktop-menu in the package's postinst needs a writable system menu
+# directory, which the headless GitHub runner lacks.
+sudo mkdir -p /usr/share/desktop-directories
 sudo apt-get install -y xvfb "$deb"
 name=$(dpkg-deb -f "$deb" Package)
 exe=$(dpkg -L "$name" | grep -E '/bin/[^/]+$' | head -n 1)
