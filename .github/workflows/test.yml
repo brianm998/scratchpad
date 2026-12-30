@@ -2,6 +2,11 @@ name: Test
 
 on:
   workflow_call:
+    inputs:
+      apple_silicon:
+        description: Run the tests on an Apple silicon Mac
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -13,7 +18,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        # Both lists are literal so an `include` row cannot be added back. Keep
+        # them in step: the false list is the true one without the Mac row.
+        # CI passes false: MASON's Macs run these tests (.mason/mason.toml).
+        os: ${{ fromJSON(inputs.apple_silicon && '["macos-latest","ubuntu-latest","windows-latest"]' || '["ubuntu-latest","windows-latest"]') }}
     defaults:
       run:
         shell: bash

@@ -13,9 +13,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # No Apple silicon machine on every push: GitHub's are short on capacity and
+  # MASON's own Macs run the tests and build the app before a change lands.
   test:
     uses: ./.github/workflows/test.yml
+    with:
+      apple_silicon: false
 
   package:
     needs: test
     uses: ./.github/workflows/package.yml
+    with:
+      apple_silicon: false

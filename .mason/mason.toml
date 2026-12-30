@@ -42,6 +42,10 @@ count = 2
 
 [suite.gradle]
 uses = { jvm-build = 1 }
+# CI no longer runs the tests on a Mac (.github/workflows/ci.yml passes
+# apple_silicon: false to test.yml), so the tests must run here on pronghorn or
+# marmot: never let this suite overflow to a GitHub Linux machine.
+github = false
 # scripts/check.sh runs the tests; the per-class XML files of both modules are joined into one
 # file for `results_file`, and Gradle's exit status is kept.
 command = '''sh .mason/gradle.sh; rc=$?; mkdir -p build; { echo '<testsuites>'; for f in */build/test-results/*/TEST-*.xml; do [ -f "$f" ] && sed '1{/^<?xml/d;}' "$f"; done; echo '</testsuites>'; } > build/mason-test-results.xml; exit $rc'''
