@@ -2,6 +2,7 @@ package scratchpad.shared.attach
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -95,5 +96,35 @@ class AttachmentKindTest {
         assertEquals("a_b_c_.txt", FileNames.sanitize("a:b*c?.txt"))
         assertEquals("_CON.txt", FileNames.sanitize("CON.txt"))
         assertEquals("file", FileNames.sanitize("  . "))
+        assertEquals("notes.txt", FileNames.sanitize("notes.txt"))
+    }
+
+    @Test fun shortenedNamesNeverEndInASpaceOrDot() {
+        // A cut can land on a space or a run of dots: the tail is trimmed again.
+        val cases = mapOf(
+            "a".repeat(119) + " " + "b".repeat(10) to "a".repeat(119),
+            // A tail over 10 characters is not an extension, so the cut lands on
+            // the run of dots and the stem is trimmed back to the letters.
+            "a".repeat(100) + ".".repeat(20) + "b".repeat(15) to "a".repeat(100),
+            "a".repeat(115) + " ".repeat(5) + ".pdf" to "a".repeat(115) + ".pdf",
+            "a".repeat(100) + ".".repeat(30) + ".pdf" to "a".repeat(100) + ".pdf",
+            "n".repeat(200) + ".md" to "n".repeat(117) + ".md",
+        )
+        cases.forEach { (name, expected) ->
+            val result = FileNames.sanitize(name)
+            assertEquals(expected, result, name)
+            assertTrue(result.isNotBlank(), name)
+            assertTrue(result.length <= 120, name)
+            assertFalse(result.endsWith(" "), name)
+            assertFalse(result.endsWith("."), name)
+        }
+    }
+
+    @Test fun tinyMaxLengthIsStillSafe() {
+        val result = FileNames.sanitize("a very long name .txt", maxLength = 3)
+        assertTrue(result.isNotBlank())
+        assertTrue(result.length <= 3)
+        assertFalse(result.endsWith(" "))
+        assertFalse(result.endsWith("."))
     }
 }
