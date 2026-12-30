@@ -1,5 +1,6 @@
 # Exercise the workflow's Bash with fixture installers, without invoking Gradle.
 require 'fileutils'
+require 'json'
 require 'open3'
 require 'tmpdir'
 require 'yaml'
@@ -16,7 +17,43 @@ targets = {
   'ubuntu-24.04' => ['linux-x64.deb', nil]
 }
 
-job.fetch('strategy').fetch('matrix').fetch('include').each do |row|
+# A reusable workflow's matrix is one expression that picks between two literal
+# lists with the apple_silicon input. Both lists must be JSON, and the false one
+# must be the true one without the Apple silicon row; no `exclude` or job-level
+# `if` may decide it instead.
+def matrix_lists(file, key)
+  line = File.readlines(file).find { |l| l.include?("#{key}: ${{ fromJSON(") }
+  raise "#{file}: #{key} must be built with fromJSON" unless line
+  lists = line.match(/fromJSON\(inputs\.apple_silicon && '([^']*)' \|\| '([^']*)'\)\s*\}\}\s*$/)
+  raise "#{file}: #{key} must pick its lists with inputs.apple_silicon" unless lists
+  raise "#{file}: #{key} must not use exclude" if line.include?('exclude')
+  lists.captures.map { |list| JSON.parse(list) }
+end
+
+def apple_silicon_input(file)
+  inputs = YAML.load_file(file)[true].fetch('workflow_call').fetch('inputs').fetch('apple_silicon')
+  raise "#{file}: apple_silicon must default to true" unless inputs['type'] == 'boolean' && inputs['default'] == true
+end
+
+%w[.github/workflows/test.yml .github/workflows/package.yml].each { |file| apple_silicon_input(file) }
+
+systems, without_mac = matrix_lists('.github/workflows/test.yml', 'os')
+raise 'Wrong test matrix' unless systems == ['macos-latest', 'ubuntu-latest', 'windows-latest']
+raise 'Only the Mac row may go without apple_silicon' \
+  unless without_mac == ['ubuntu-latest', 'windows-latest']
+
+rows, rows_without_mac = matrix_lists('.github/workflows/package.yml', 'include')
+expected_rows = [
+  { 'runner' => 'macos-26', 'target' => 'macos-arm64', 'format' => 'dmg', 'arch' => 'arm64' },
+  { 'runner' => 'macos-26-intel', 'target' => 'macos-x64', 'format' => 'dmg', 'arch' => 'x86_64' },
+  { 'runner' => 'windows-2025', 'target' => 'windows-x64', 'format' => 'msi' },
+  { 'runner' => 'ubuntu-24.04', 'target' => 'linux-x64', 'format' => 'deb' }
+]
+raise 'Wrong package matrix' unless rows == expected_rows
+raise 'Only the arm64 row may go without apple_silicon' \
+  unless rows_without_mac == expected_rows.reject { |row| row['target'] == 'macos-arm64' }
+
+rows.each do |row|
   suffix, arch = targets.delete(row.fetch('runner')) || raise('Unexpected runner')
   raise 'Wrong architecture' unless row['arch'] == arch
   ['', '1.0.0', '2.3.4'].each do |version|
@@ -165,8 +202,17 @@ Dir.mktmpdir do |dir|
   run.call('[]', nil)
 end
 
+# CI leaves the Apple silicon machines to releases, where MASON's Macs do not
+# run: both of its callers pass apple_silicon false, Release passes neither.
+ci_jobs = YAML.load_file('.github/workflows/ci.yml').fetch('jobs')
+%w[test package].each do |name|
+  raise "CI must skip Apple silicon in #{name}" unless ci_jobs.dig(name, 'with', 'apple_silicon') == false
+end
+raise 'Release must test on Apple silicon' if release.dig('test', 'with')
+raise 'Release must package on Apple silicon' if release.dig('package', 'with', 'apple_silicon')
+
 # Signing is opt-in only for Release, including its manual dry run.
-ci = YAML.load_file('.github/workflows/ci.yml').fetch('jobs').fetch('package')
+ci = ci_jobs.fetch('package')
 raise 'CI must not sign' if ci['secrets'] || ci.dig('with', 'sign')
 raise 'Release must sign' unless release.dig('package', 'with', 'sign') == true
 secrets = %w[MACOS_CERTIFICATE_P12 MACOS_CERTIFICATE_PASSWORD APPLE_ID APPLE_APP_PASSWORD]

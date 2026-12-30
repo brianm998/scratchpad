@@ -11,6 +11,10 @@ on:
         description: Sign and notarize macOS release installers
         type: boolean
         default: false
+      apple_silicon:
+        description: Package the Apple silicon installer
+        type: boolean
+        default: true
     secrets:
       MACOS_CERTIFICATE_P12:
         required: false
@@ -31,21 +35,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: macos-26
-            target: macos-arm64
-            format: dmg
-            arch: arm64
-          - runner: macos-26-intel
-            target: macos-x64
-            format: dmg
-            arch: x86_64
-          - runner: windows-2025
-            target: windows-x64
-            format: msi
-          - runner: ubuntu-24.04
-            target: linux-x64
-            format: deb
+        # Both lists are literal so an `include` row cannot be added back. Keep
+        # them in step: the false list is the true one without the arm64 row.
+        # CI passes false: MASON's Macs build the app instead (.mason/mason.toml).
+        include: ${{ fromJSON(inputs.apple_silicon && '[{"runner":"macos-26","target":"macos-arm64","format":"dmg","arch":"arm64"},{"runner":"macos-26-intel","target":"macos-x64","format":"dmg","arch":"x86_64"},{"runner":"windows-2025","target":"windows-x64","format":"msi"},{"runner":"ubuntu-24.04","target":"linux-x64","format":"deb"}]' || '[{"runner":"macos-26-intel","target":"macos-x64","format":"dmg","arch":"x86_64"},{"runner":"windows-2025","target":"windows-x64","format":"msi"},{"runner":"ubuntu-24.04","target":"linux-x64","format":"deb"}]') }}
     defaults:
       run:
         shell: bash
