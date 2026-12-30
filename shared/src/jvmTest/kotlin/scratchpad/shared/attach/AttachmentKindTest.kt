@@ -3,6 +3,7 @@ package scratchpad.shared.attach
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class AttachmentKindTest {
@@ -49,6 +50,46 @@ class AttachmentKindTest {
         assertEquals(AttachmentKind.ARCHIVE, AttachmentKind.fromMime("application/zip"))
         assertEquals(AttachmentKind.GENERIC, AttachmentKind.fromMime(null))
         assertEquals(AttachmentKind.TEXT, AttachmentKind.classify("application/octet-stream", "n.md"))
+    }
+
+    @Test fun everyKnownExtensionHasAMimeThatClassifiesBackToItsKind() {
+        val mimeByExtension = AttachmentKind.mimeByExtension
+        assertTrue(
+            mimeByExtension.keys.all { it in AttachmentKind.knownExtensions },
+            "mimeByExtension has keys no extension table knows: ${mimeByExtension.keys - AttachmentKind.knownExtensions}",
+        )
+        AttachmentKind.knownExtensions.forEach { ext ->
+            val mime = assertNotNull(mimeByExtension[ext], "no mime type for .$ext")
+            val byExtension = AttachmentKind.fromExtension(ext)
+            val byMime = AttachmentKind.fromMime(mime)
+            if (byMime == AttachmentKind.GENERIC) {
+                // Only an application/* type may lean on classify to settle the kind.
+                assertTrue(mime.startsWith("application/"), "$ext -> $mime classifies as GENERIC")
+            } else {
+                assertEquals(byExtension, byMime, "fromMime($mime) for .$ext")
+            }
+            assertEquals(byExtension, AttachmentKind.classify(mime, "file.$ext"), "classify($mime) for .$ext")
+        }
+    }
+
+    @Test fun coversTheExtensionsTheTicketNamed() {
+        val expected = mapOf(
+            "wmv" to "video/x-ms-wmv", "yaml" to "text/yaml", "yml" to "text/yaml",
+            "rtf" to "application/rtf", "aiff" to "audio/aiff",
+            "bz2" to "application/x-bzip2", "xz" to "application/x-xz",
+            "tar.bz2" to "application/x-bzip2", "tar.xz" to "application/x-xz",
+        )
+        val kinds = mapOf(
+            "wmv" to AttachmentKind.VIDEO, "yaml" to AttachmentKind.TEXT, "yml" to AttachmentKind.TEXT,
+            "rtf" to AttachmentKind.TEXT, "aiff" to AttachmentKind.AUDIO,
+            "bz2" to AttachmentKind.ARCHIVE, "xz" to AttachmentKind.ARCHIVE,
+            "tar.bz2" to AttachmentKind.ARCHIVE, "tar.xz" to AttachmentKind.ARCHIVE,
+        )
+        expected.forEach { (ext, mime) ->
+            assertEquals(mime, AttachmentKind.mimeByExtension[ext], ext)
+            assertEquals(kinds.getValue(ext), AttachmentKind.fromExtension(ext), ext)
+            assertEquals(kinds.getValue(ext), AttachmentKind.classify(mime, "file.$ext"), ext)
+        }
     }
 
     @Test fun sanitisesWindowsIllegalNames() {

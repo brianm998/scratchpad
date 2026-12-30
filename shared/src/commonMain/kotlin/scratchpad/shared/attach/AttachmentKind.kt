@@ -54,6 +54,9 @@ enum class AttachmentKind {
 
         fun fromFileName(fileName: String): AttachmentKind = fromExtension(extension(fileName))
 
+        /** The extensions [fromExtension] knows; [mimeByExtension] must cover all of them. */
+        val knownExtensions: Set<String> get() = extKinds.keys
+
         /** Mime type first, then the file extension. */
         fun classify(mime: String?, fileName: String): AttachmentKind =
             fromMime(mime).takeIf { it != GENERIC } ?: fromFileName(fileName)
@@ -64,15 +67,18 @@ enum class AttachmentKind {
             "webp" to "image/webp", "bmp" to "image/bmp", "svg" to "image/svg+xml", "heic" to "image/heic",
             "tif" to "image/tiff", "tiff" to "image/tiff",
             "mp4" to "video/mp4", "mov" to "video/quicktime", "m4v" to "video/x-m4v", "avi" to "video/x-msvideo",
-            "mkv" to "video/x-matroska", "webm" to "video/webm",
+            "mkv" to "video/x-matroska", "webm" to "video/webm", "wmv" to "video/x-ms-wmv",
             "pdf" to "application/pdf",
             "txt" to "text/plain", "md" to "text/markdown", "markdown" to "text/markdown", "csv" to "text/csv",
             "log" to "text/plain", "json" to "application/json", "xml" to "application/xml",
+            "yaml" to "text/yaml", "yml" to "text/yaml", "rtf" to "application/rtf",
             "mp3" to "audio/mpeg", "wav" to "audio/wav", "m4a" to "audio/mp4", "aac" to "audio/aac",
-            "flac" to "audio/flac", "ogg" to "audio/ogg",
+            "flac" to "audio/flac", "ogg" to "audio/ogg", "aiff" to "audio/aiff",
             "zip" to "application/zip", "tar" to "application/x-tar", "gz" to "application/gzip",
             "tgz" to "application/gzip", "tar.gz" to "application/gzip", "7z" to "application/x-7z-compressed",
             "rar" to "application/vnd.rar",
+            "bz2" to "application/x-bzip2", "tar.bz2" to "application/x-bzip2",
+            "xz" to "application/x-xz", "tar.xz" to "application/x-xz",
         )
     }
 }
