@@ -56,3 +56,8 @@ level = "unit"
 
 [binding.unit]
 when = ["development", "test_step"]
+
+[watch.ci]
+enabled = true
+gate = "ci.yml"
+freeze_on_gate = false
