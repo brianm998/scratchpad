@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # ScratchPad's release train: the desktop app, the one product this repository ships.
 # The `Release` workflow (.github/workflows/release.yml) runs on a `v*` tag push or a
-# manual dispatch (its lines 3-20) and ends in a draft GitHub release (its lines 102-153);
+# manual dispatch (its lines 3-20) and attaches the files to a draft GitHub release whose
+# notes MASON writes (its lines 102-219);
 # this file tells MASON the tag pattern, the version and build sources, the expected
 # assets and the notes style. Format: MASON's docs/releases.md, "Release configuration";
 # every key here is one its parser (crates/releases/src/config.rs) accepts, and unknown
@@ -44,14 +45,16 @@ floor = 0
 # The `Release` workflow is this train's provider workflow. Its dispatch declares
 # `version`, `build` and `dry_run` inputs (release.yml:6-20) and its `check` job
 # passes `version` and `build` on as outputs (release.yml:50-54); `dry_run` is named
-# here so MASON knows which input carries the flag, and a dispatched run creates no tag
-# and no release anyway, because `publish` is push-only (release.yml:111-120).
+# here so MASON knows which input carries the flag, and no dispatched or dry run
+# creates a tag or a release: the gate (release.yml:113-120,
+# scripts/ci/release-gate.sh) runs `publish` only on a tag push that is not a dry run.
 [train.github]
 workflows = [{ file = ".github/workflows/release.yml", required = true }]
 version = "version"
 dry_run = "dry_run"
 
-# What the workflow attaches to the draft (release.yml:136-141), the installer names from
+# What the workflow attaches to the draft (release.yml:127-183) and lists afterwards
+# (release.yml:184-219), the installer names from
 # docs/decisions/4373-installer-names.md:6-9 and the targets package.yml's matrix builds.
 [train.assets]
 patterns = [
@@ -62,7 +65,8 @@ patterns = [
   "SHA256SUMS.txt",
 ]
 
-# The notes are written by MASON, not by the workflow, which only uploads the files; the
-# style is the documented default.
+# The notes are written by MASON, not by the workflow, which only attaches the files and
+# never writes or overwrites a body (docs/decisions/4673-mason-owns-the-release-draft.md);
+# the style is the documented default.
 [train.notes]
 style = "changelog"

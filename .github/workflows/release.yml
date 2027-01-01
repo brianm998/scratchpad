@@ -108,16 +108,16 @@ jobs:
       group: release-${{ github.ref }}
       cancel-in-progress: false
     steps:
+      # The explicit stop: a dispatch, a non-tag ref and a dry run all set
+      # run=false, so nothing below them can create or upload a release.
       - name: Gate
         id: gate
-        run: |
-          if [[ "${{ github.event_name }}" == push && "${{ github.ref_type }}" == tag ]]; then
-            echo "::release-step upload start sha=$GITHUB_SHA"
-            echo 'run=true' >> "$GITHUB_OUTPUT"
-          else
-            echo "::release-step upload skip reason=event-${{ github.event_name }}"
-            echo 'run=false' >> "$GITHUB_OUTPUT"
-          fi
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          SHA: ${{ github.sha }}
+        run: bash scripts/ci/release-gate.sh
       - if: steps.gate.outputs.run == 'true'
         uses: actions/download-artifact@v8
         with:
@@ -125,7 +125,8 @@ jobs:
           merge-multiple: true
           skip-decompress: true
       - if: steps.gate.outputs.run == 'true'
-        name: Create or refresh draft
+        id: attach
+        name: Attach the assets to the draft
         shell: bash
         env:
           GH_REPO: ${{ github.repository }}
@@ -137,18 +138,83 @@ jobs:
           # The installer names carry the version alone (tag v1.2.3-4 builds
           # ScratchPad-1.2.3-*), so the names never take the tag's build suffix.
           installers=( "ScratchPad-${VERSION:?}-"{macos-arm64.dmg,macos-x64.dmg,windows-x64.msi,linux-x64.deb} )
+          # Nothing has left the runner yet: a missing file stops the run before
+          # any upload and names itself.
+          for file in "${installers[@]}"; do
+            if [[ ! -f $file ]]; then
+              echo "::release-step upload fail stage=pre-upload reason=missing-file name=$file"
+              exit 1
+            fi
+          done
           sha256sum "${installers[@]}" > SHA256SUMS.txt
           files=( "${installers[@]}" SHA256SUMS.txt )
 
           # The list includes drafts with a write token. A failed lookup must stop the run.
           # A draft belongs to this run only when its tag and built sha both match.
-          state=$(gh api --paginate 'repos/{owner}/{repo}/releases' |
+          if ! state=$(gh api --paginate 'repos/{owner}/{repo}/releases' |
             jq -sr --arg tag "$TAG" --arg sha "$SHA" '[.[][] | select(.tag_name == $tag)] |
               if length == 0 then "new"
               elif length == 1 and .[0].draft == true and .[0].target_commitish == $sha then "draft"
-              else "protected" end')
+              else "protected" end'); then
+            echo '::release-step upload fail stage=pre-upload reason=lookup'
+            exit 1
+          fi
           case "$state" in
-            new) gh release create "$TAG" --draft --verify-tag --generate-notes --target "$SHA" "${files[@]}" ;;
-            draft) gh release upload "$TAG" --clobber "${files[@]}" ;;
-            *) echo "Refusing to modify a published or ambiguous release for $TAG" >&2; exit 1 ;;
+            new)
+              # MASON owns the draft and its notes
+              # (docs/decisions/4673-mason-owns-the-release-draft.md): the draft
+              # is created without a body, and no step here ever writes one.
+              gh release create "$TAG" --draft --verify-tag --target "$SHA" || {
+                echo '::release-step upload fail stage=post-upload reason=create'
+                exit 1
+              }
+              ;;
+            draft) ;;
+            *)
+              echo "Refusing to modify a published or ambiguous release for $TAG" >&2
+              echo '::release-step upload fail stage=pre-upload reason=protected'
+              exit 1
+              ;;
           esac
+          # The upload replaces the files and never touches the draft's notes.
+          gh release upload "$TAG" --clobber "${files[@]}" || {
+            echo '::release-step upload fail stage=post-upload reason=upload'
+            exit 1
+          }
+      # The listing lets MASON confirm the five files are on the draft: names
+      # and sizes as markers, the same names as the step output, then a done or
+      # a missing-asset line. It runs even after a failed attach so the log
+      # shows what did reach the draft; a failed lookup stops the run.
+      - if: always() && steps.gate.outputs.run == 'true'
+        id: list
+        name: List the draft's assets
+        shell: bash
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.check.outputs.version }}
+          SHA: ${{ github.sha }}
+          ATTACH: ${{ steps.attach.outcome }}
+        run: |
+          if ! assets=$(gh api --paginate "repos/{owner}/{repo}/releases/tags/$TAG/assets" |
+            jq -cs 'add // []'); then
+            echo '::release-step upload fail stage=post-upload reason=list'
+            exit 1
+          fi
+          echo "$assets" | jq -r '.[] | "::release-step upload assets name=\(.name) size=\(.size)"'
+          echo "assets=$(echo "$assets" | jq -c 'map(.name)')" >> "$GITHUB_OUTPUT"
+          # A failed attach has already failed the run: list what is there and
+          # add no done or fail line, so MASON can tell a failure before the
+          # upload from one after it.
+          if [[ $ATTACH != success ]]; then
+            exit 0
+          fi
+          expected=( "ScratchPad-${VERSION:?}-"{macos-arm64.dmg,macos-x64.dmg,windows-x64.msi,linux-x64.deb} SHA256SUMS.txt )
+          for name in "${expected[@]}"; do
+            if ! echo "$assets" | jq -e --arg n "$name" 'map(.name) | index($n)' > /dev/null; then
+              echo "::release-step upload fail stage=post-upload reason=missing-asset name=$name"
+              exit 1
+            fi
+          done
+          echo "::release-step upload done sha=$SHA assets=$(echo "$assets" | jq 'length')"

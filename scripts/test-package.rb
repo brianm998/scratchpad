@@ -222,6 +222,7 @@ end
 
 # The dispatch inputs and the check job's outputs are what the sibling release
 # tasks read: version, build and the dry-run flag.
+release_text = File.read('.github/workflows/release.yml')
 release = YAML.load_file('.github/workflows/release.yml').fetch('jobs')
 inputs = YAML.load_file('.github/workflows/release.yml')[true].fetch('workflow_dispatch').fetch('inputs')
 raise 'Version input must stay required' unless inputs.dig('version', 'type') == 'string' && inputs['version']['required'] == true
@@ -232,56 +233,235 @@ raise 'Dry-run input must default to true' \
 check_outputs = release.dig('check', 'outputs')
 raise 'check must pass the version through' unless check_outputs['version'] == '${{ steps.validate.outputs.version }}'
 raise 'check must pass the build through' unless check_outputs['build'] == '${{ steps.validate.outputs.build }}'
-gate = release.fetch('publish').fetch('steps').first.fetch('run')
-raise 'Publish must stay push-only' unless gate.include?('github.event_name') && gate.include?('push')
 
-publish = release.fetch('publish').fetch('steps').last.fetch('run')
-installers = %w[macos-arm64.dmg macos-x64.dmg windows-x64.msi linux-x64.deb].map { |s| "ScratchPad-1.0.0-#{s}" }
+# The gate is the explicit stop: it wires the event, the ref type and the
+# dry-run input into scripts/ci/release-gate.sh, which the fixtures below run.
+gate = release.fetch('publish').fetch('steps').first
+raise 'Publish must stay behind the gate' unless gate['id'] == 'gate'
+raise 'Gate must see the event, the ref type and the dry-run input' \
+  unless gate.dig('env', 'EVENT_NAME') == '${{ github.event_name }}' &&
+         gate.dig('env', 'REF_TYPE') == '${{ github.ref_type }}' &&
+         gate.dig('env', 'DRY_RUN') == '${{ inputs.dry_run }}' &&
+         gate.fetch('run').include?('scripts/ci/release-gate.sh')
+
+# MASON owns the draft and its notes (docs/decisions/4673): the workflow
+# never passes a notes flag, and it never names the assets from the tag.
+%w[--generate-notes --notes --notes-file --notes-from-tag].each do |flag|
+  raise "release.yml must not pass #{flag}" if release_text.include?(flag)
+end
+raise 'release.yml must not name the assets from the tag' if release_text.include?('TAG#v')
+# Nothing in any workflow makes a build public; publication stays with the owner.
+Dir['.github/workflows/*.yml'].each do |file|
+  raise "#{file} must not publish a release" if File.read(file).match?(/draft: false|make_latest|--latest/)
+end
+raise 'Top-level permissions must stay read' \
+  unless YAML.load_file('.github/workflows/release.yml')['permissions'] == { 'contents' => 'read' }
+raise 'Write access belongs to publish alone' \
+  unless release.dig('publish', 'permissions', 'contents') == 'write' &&
+         release.none? { |name, job| name != 'publish' && job.is_a?(Hash) && job.dig('permissions', 'contents') == 'write' }
+
 sha = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2'
+
+# The gate script is the stop itself: a dispatch, a non-tag ref and a dry run
+# all print the skip marker and set run=false, so no create or upload can run;
+# only a tag push that is not a dry run prints start and sets run=true.
 Dir.mktmpdir do |dir|
-  stub = <<~'SH'
-    gh() {
-      if [[ $1 == api ]]; then
-        [[ $RELEASES != error ]] || return 1
-        echo "$RELEASES"
-      else
-        echo "$@" >> calls
-      fi
-    }
-  SH
-  run = lambda do |releases, command, tag = 'v1.0.0', version = '1.0.0'|
-    env = { 'TAG' => tag, 'VERSION' => version, 'RELEASES' => releases, 'SHA' => sha }
-    File.write("#{dir}/calls", '')
-    _, error, status = Open3.capture3(env, 'bash', '-eo', 'pipefail', '-c', stub + publish, chdir: dir)
-    expected = command ? "#{command} #{installers.join(' ')} SHA256SUMS.txt\n" : ''
-    raise "Unexpected release action: #{error}" unless status.success? == !!command && File.read("#{dir}/calls") == expected
+  gate_output = "#{dir}/output"
+  run_gate = lambda do |env|
+    File.write(gate_output, '')
+    out, error, status = Open3.capture3({ 'GITHUB_OUTPUT' => gate_output }.merge(env),
+                                         'bash', 'scripts/ci/release-gate.sh')
+    raise "Gate script failed: #{error}" unless status.success?
+    [out, File.read(gate_output)]
   end
+  out, written = run_gate.call('EVENT_NAME' => 'workflow_dispatch', 'REF_TYPE' => 'branch',
+                               'DRY_RUN' => 'true', 'SHA' => sha)
+  raise 'Dispatch must skip the upload' \
+    unless out.include?('::release-step upload skip reason=event-workflow_dispatch') && written == "run=false\n"
+  out, written = run_gate.call('EVENT_NAME' => 'push', 'REF_TYPE' => 'branch', 'SHA' => sha)
+  raise 'Non-tag push must skip the upload' \
+    unless out.include?('::release-step upload skip reason=event-push') && written == "run=false\n"
+  out, written = run_gate.call('EVENT_NAME' => 'push', 'REF_TYPE' => 'tag',
+                               'DRY_RUN' => 'true', 'SHA' => sha)
+  raise 'Dry run must skip the upload' \
+    unless out.include?('::release-step upload skip reason=dry-run') && written == "run=false\n"
+  out, written = run_gate.call('EVENT_NAME' => 'push', 'REF_TYPE' => 'tag',
+                               'DRY_RUN' => 'false', 'SHA' => sha)
+  raise 'Tag push must run the upload' \
+    unless out.include?("::release-step upload start sha=#{sha}") && written == "run=true\n"
+  # On a tag push the dry-run input is empty, not false.
+  out, written = run_gate.call('EVENT_NAME' => 'push', 'REF_TYPE' => 'tag', 'SHA' => sha)
+  raise 'Tag push without the input must run the upload' \
+    unless out.include?("::release-step upload start sha=#{sha}") && written == "run=true\n"
+end
+
+publish_steps = release.fetch('publish').fetch('steps')
+attach_step = publish_steps.find { |step| step['id'] == 'attach' }
+list_step = publish_steps.find { |step| step['id'] == 'list' }
+download_step = publish_steps.find { |step| step['uses'].to_s.start_with?('actions/download-artifact') }
+gated = [download_step, attach_step, list_step].all? do |step|
+  !step.nil? && step['if'].to_s.include?("steps.gate.outputs.run == 'true'")
+end
+raise 'Download, attach and list must all stay behind the gate' unless gated
+raise 'Publish must name the installers from the version output' \
+  unless attach_step.dig('env', 'VERSION') == '${{ needs.check.outputs.version }}'
+attach = attach_step.fetch('run')
+list = list_step.fetch('run')
+installers = %w[macos-arm64.dmg macos-x64.dmg windows-x64.msi linux-x64.deb].map { |s| "ScratchPad-1.0.0-#{s}" }
+# The gh stub answers the releases list from $RELEASES and the assets list
+# from $ASSETS, records every gh release call, and can fail the create or the
+# upload on demand.
+stub = <<~'SH'
+  gh() {
+    case $1 in
+      api)
+        if [[ $3 == */tags/* ]]; then
+          [[ ${ASSETS:-ok} != error ]] || return 1
+          echo "$ASSETS"
+        else
+          [[ ${RELEASES:-ok} != error ]] || return 1
+          echo "$RELEASES"
+        fi
+        ;;
+      release)
+        echo "$@" >> calls
+        case $2 in
+          create) [[ ${RELEASE_CREATE_FAIL:-} != 1 ]] ;;
+          upload) [[ ${RELEASE_UPLOAD_FAIL:-} != 1 ]] ;;
+          *) return 1 ;;
+        esac
+        ;;
+      *) return 1 ;;
+    esac
+  }
+SH
+Dir.mktmpdir do |dir|
   installers.each { |name| File.write("#{dir}/#{name}", name) }
-  raise 'Publish must name the installers from the version output' \
-    unless release.dig('publish', 'steps').last.dig('env', 'VERSION') == '${{ needs.check.outputs.version }}'
-  # A reused tag must not latch onto a stale result: only a draft whose
-  # target_commitish is the built sha is refreshed; every other match refuses.
-  run.call('[]', "release create v1.0.0 --draft --verify-tag --generate-notes --target #{sha}")
+  files = installers + ['SHA256SUMS.txt']
+  sums = installers.map { |name| "#{Digest::SHA256.hexdigest(name)}  #{name}\n" }.join
+  run_attach = lambda do |releases, tag = 'v1.0.0', version = '1.0.0', overrides = {}|
+    env = { 'TAG' => tag, 'VERSION' => version, 'RELEASES' => releases, 'SHA' => sha }.merge(overrides)
+    File.write("#{dir}/calls", '')
+    out, error, status = Open3.capture3(env, 'bash', '-eo', 'pipefail', '-c', stub + attach, chdir: dir)
+    [status, out, error, File.read("#{dir}/calls")]
+  end
+
+  # A new tag: the draft is created without a body — no notes flag anywhere,
+  # because MASON owns the draft's notes — and the five version-named files
+  # ride the upload, which is the only other gh release call.
+  status, _out, error, calls = run_attach.call('[]')
+  expected_calls = "release create v1.0.0 --draft --verify-tag --target #{sha}\n" \
+                   "release upload v1.0.0 --clobber #{files.join(' ')}\n"
+  raise "Wrong release actions: #{error}\n#{calls}" unless status.success? && calls == expected_calls
+  create_line = calls.lines.first
+  raise 'Create must keep draft, verify-tag and target' \
+    unless create_line.include?('--draft') && create_line.include?('--verify-tag') &&
+           create_line.include?("--target #{sha}")
+  %w[--generate-notes --notes --notes-file --notes-from-tag].each do |flag|
+    raise "Create must not pass #{flag}" if calls.include?(flag)
+  end
+  raise 'Upload must be the only other gh release call' \
+    unless calls.lines.length == 2 && calls.lines[1].start_with?('release upload')
+  raise 'Wrong checksums' unless File.read("#{dir}/SHA256SUMS.txt") == sums
+
   # A build-tagged release (v{version}-{build}) attaches version-only names, so
   # the tag's build suffix never reaches a filename.
-  run.call('[]', "release create v1.0.0-2 --draft --verify-tag --generate-notes --target #{sha}", 'v1.0.0-2', '1.0.0')
-  sums = installers.map { |name| "#{Digest::SHA256.hexdigest(name)}  #{name}\n" }.join
-  raise 'Wrong checksums' unless File.read("#{dir}/SHA256SUMS.txt") == sums
-  run.call(%([{"tag_name":"v2.0.0","draft":false}]\n[{"tag_name":"v1.0.0","draft":true,"target_commitish":"#{sha}"}]),
-           'release upload v1.0.0 --clobber')
-  run.call(%([{"tag_name":"v1.0.0","draft":true,"target_commitish":"0000000000000000000000000000000000000000"}]), nil)
-  run.call('[{"tag_name":"v1.0.0","draft":true}]', nil)
-  run.call('[{"tag_name":"v1.0.0","draft":false}]', nil)
-  run.call('error', nil)
+  status, _out, error, calls = run_attach.call('[]', 'v1.0.0-1', '1.0.0')
+  raise "Wrong build-tag release: #{error}\n#{calls}" \
+    unless status.success? && calls == "release create v1.0.0-1 --draft --verify-tag --target #{sha}\n" \
+      "release upload v1.0.0-1 --clobber #{files.join(' ')}\n"
+
+  # A reused tag must not latch onto a stale result: only a draft whose
+  # target_commitish is the built sha is refreshed; every other match refuses.
+  status, _out, error, calls = run_attach.call(
+    %([{"tag_name":"v2.0.0","draft":false}]\n[{"tag_name":"v1.0.0","draft":true,"target_commitish":"#{sha}"}]))
+  raise "Wrong draft refresh: #{error}\n#{calls}" \
+    unless status.success? && calls == "release upload v1.0.0 --clobber #{files.join(' ')}\n"
+  # A refusal happens before anything leaves the runner: no gh release call at
+  # all, and a pre-upload marker that names the reason.
+  [[%([{"tag_name":"v1.0.0","draft":true,"target_commitish":"0000000000000000000000000000000000000000"}]), 'protected'],
+   ['[{"tag_name":"v1.0.0","draft":true}]', 'protected'],
+   ['[{"tag_name":"v1.0.0","draft":false}]', 'protected'],
+   ['error', 'lookup']].each do |releases, reason|
+    status, out, _error, calls = run_attach.call(releases)
+    raise "Refusal must exit 1: #{releases}" if status.success?
+    raise "Refusal must make no gh release call: #{calls}" unless calls.empty?
+    raise "Refusal must mark stage=pre-upload reason=#{reason}: #{out}" \
+      unless out.include?("::release-step upload fail stage=pre-upload reason=#{reason}")
+  end
+  # A missing installer stops the run before any upload and names itself.
   File.delete("#{dir}/#{installers.last}")
-  run.call('[]', nil)
+  status, out, _error, calls = run_attach.call('[]')
+  raise 'Missing installer must exit 1' if status.success?
+  raise 'Missing installer must make no gh release call' unless calls.empty?
+  raise 'Missing installer must name itself pre-upload' \
+    unless out.include?("::release-step upload fail stage=pre-upload reason=missing-file name=#{installers.last}")
+  File.write("#{dir}/#{installers.last}", installers.last)
+  # A failed create or upload happens after the runner started shipping: the
+  # marker says post-upload, and the failed call is the last one recorded.
+  status, out, _error, calls = run_attach.call('[]', 'v1.0.0', '1.0.0', 'RELEASE_CREATE_FAIL' => '1')
+  raise 'Failed create must exit 1' if status.success?
+  raise 'Failed create must not upload' \
+    unless calls.lines == ["release create v1.0.0 --draft --verify-tag --target #{sha}\n"]
+  raise 'Failed create must mark post-upload' \
+    unless out.include?('::release-step upload fail stage=post-upload reason=create')
+  status, out, _error, calls = run_attach.call('[]', 'v1.0.0', '1.0.0', 'RELEASE_UPLOAD_FAIL' => '1')
+  raise 'Failed upload must exit 1' if status.success?
+  raise 'Failed upload must follow the create' \
+    unless calls.lines.length == 2 && calls.lines.last.start_with?("release upload v1.0.0 --clobber ")
+  raise 'Failed upload must mark post-upload' \
+    unless out.include?('::release-step upload fail stage=post-upload reason=upload')
+end
+
+# The listing declares the draft's assets: one marker per asset with its size,
+# the same names as the step output, then a done line or a missing-asset one.
+# A failed lookup stops the run; a failed attach lists what is there and adds
+# no done or fail line, so MASON can tell a failure before the upload from one
+# after it.
+asset_names = installers + ['SHA256SUMS.txt']
+assets_json = asset_names.each_with_index.map { |name, index| { 'name' => name, 'size' => 11 + index } }
+Dir.mktmpdir do |dir|
+  list_output = "#{dir}/output"
+  run_list = lambda do |assets, attach_outcome|
+    env = { 'TAG' => 'v1.0.0-1', 'VERSION' => '1.0.0', 'SHA' => sha, 'ASSETS' => assets,
+            'ATTACH' => attach_outcome, 'GITHUB_OUTPUT' => list_output }
+    File.write(list_output, '')
+    out, error, status = Open3.capture3(env, 'bash', '-eo', 'pipefail', '-c', stub + list, chdir: dir)
+    [status, out, error, File.read(list_output)]
+  end
+  status, out, error, written = run_list.call(JSON.generate(assets_json), 'success')
+  raise "Listing failed: #{error}" unless status.success?
+  assets_json.each do |asset|
+    raise 'Missing asset marker' \
+      unless out.include?("::release-step upload assets name=#{asset['name']} size=#{asset['size']}\n")
+  end
+  raise 'Wrong assets output' unless written == "assets=#{JSON.generate(asset_names)}\n"
+  raise 'Wrong done marker' unless out.include?("::release-step upload done sha=#{sha} assets=5\n")
+  # One asset missing: the run fails after the upload and names the file.
+  missing = assets_json.reject { |asset| asset['name'] == 'SHA256SUMS.txt' }
+  status, out, _error, _written = run_list.call(JSON.generate(missing), 'success')
+  raise 'Missing asset must exit 1' if status.success?
+  raise 'Missing asset must name itself' \
+    unless out.include?('::release-step upload fail stage=post-upload reason=missing-asset name=SHA256SUMS.txt')
+  # A failed lookup stops the run without a done line.
+  status, out, _error, _written = run_list.call('error', 'success')
+  raise 'Failed asset lookup must exit 1' if status.success?
+  raise 'Failed asset lookup must not print done' if out.include?('::release-step upload done')
+  # A failed attach has already failed the run: the listing shows what is
+  # there and adds no done or fail line.
+  status, out, _error, _written = run_list.call(JSON.generate(assets_json), 'failure')
+  raise 'Listing after a failed attach must succeed' unless status.success?
+  raise 'Failed attach must add no done or fail line' \
+    if out.include?('::release-step upload done') || out.include?('::release-step upload fail')
 end
 
 # Every run of the workflow prints the same five step markers, so MASON can
 # follow a run: release.yml prints secrets, version and upload; the shared
-# test and package jobs print their own, CI runs included.
+# test and package jobs print their own, CI runs included. The upload start
+# and skip markers live in the gate script the publish job runs.
 {
   '.github/workflows/release.yml' => %w[secrets version upload],
+  'scripts/ci/release-gate.sh' => %w[upload],
   '.github/workflows/test.yml' => %w[test],
   '.github/workflows/package.yml' => %w[package]
 }.each do |file, names|
@@ -290,8 +470,10 @@ end
     raise "#{file} must emit ::release-step #{name}" unless text.include?("::release-step #{name} ")
   end
 end
-raise 'Release must print the upload skip marker' \
-  unless File.read('.github/workflows/release.yml').include?('::release-step upload skip ')
+raise 'The gate must print the upload skip marker' \
+  unless File.read('scripts/ci/release-gate.sh').include?('::release-step upload skip ')
+raise 'The gate must print the upload start marker' \
+  unless File.read('scripts/ci/release-gate.sh').include?('::release-step upload start ')
 
 # CI leaves the Apple silicon machines to releases, where MASON's Macs do not
 # run: both of its callers pass apple_silicon false, Release passes neither.
