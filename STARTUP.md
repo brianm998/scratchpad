@@ -96,9 +96,14 @@ mark done.
   audio, archive, generic) in the top-right corner, beside the title, with
   the file name as a tooltip. Images show a thumbnail.
 - Double-click opens it with the system default app. Right-click shows a
-  menu with "Open", "Move to note…" and "Delete". "Move to note…" picks
-  another item and moves the record and the copied file to it. Delete asks
-  for confirmation, then removes the record and the copied file.
+  menu with "Open", "Copy", "Move to note…" and "Delete". "Copy" puts that
+  one stored file on the clipboard as a file list, and an image Java can
+  decode also as the image flavors, with no text; it is the fallback for apps
+  that paste several files badly, and the item's own Copy button still copies
+  the whole item. If the stored file is gone the clipboard is left alone.
+  "Move to note…" picks another item and moves the record and the copied file
+  to it. Delete asks for confirmation, then removes the record and the copied
+  file.
 - Dragging an attachment icon out of the window offers its stored file to
   other applications as a file list, with copy as the only action, so the
   stored original is never moved or altered. A drag that ends back on the

@@ -19,7 +19,10 @@ import androidx.compose.ui.unit.dp
 import scratchpad.desktop.AppState
 import scratchpad.shared.attach.Attachment
 
-/** The icons of an item's attachments; double-click or "Open" opens, "Delete" asks first. */
+/**
+ * The icons of an item's attachments; double-click or "Open" opens, "Copy" puts
+ * that one file on the clipboard, "Delete" asks first.
+ */
 @Composable
 fun AttachmentStrip(app: AppState, itemId: Long, modifier: Modifier = Modifier) {
     val flow = remember(itemId) { app.observeAttachments(itemId) }
@@ -31,6 +34,7 @@ fun AttachmentStrip(app: AppState, itemId: Long, modifier: Modifier = Modifier) 
             ContextMenuArea(items = {
                 listOf(
                     ContextMenuItem("Open") { app.openAttachment(a) },
+                    ContextMenuItem("Copy") { app.attachmentCopy.copy(a) },
                     ContextMenuItem("Move to note…") { app.attachmentMove.request(a) },
                     ContextMenuItem("Delete") { pendingDelete = a },
                 )

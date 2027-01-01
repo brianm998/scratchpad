@@ -10,6 +10,7 @@ import scratchpad.desktop.platform.AwtSaveDialog
 import scratchpad.desktop.platform.ClipboardService
 import scratchpad.desktop.platform.FileOpener
 import scratchpad.desktop.platform.NoOpFileOpener
+import scratchpad.desktop.platform.encodePng
 import scratchpad.shared.attach.Attachment
 import scratchpad.shared.attach.AttachmentStore
 import kotlinx.coroutines.Dispatchers
@@ -173,6 +174,7 @@ class AppState(
     val itemDeletion = ItemDeletion(itemRepo, scope)
     val attachmentAdding = AttachmentAdding(attachments, scope)
     val attachmentMove = AttachmentMove(itemRepo, attachments, { _statuses.value.map { it.id }.toSet() }, scope)
+    val attachmentCopy = AttachmentCopy(clipboard, ::attachmentFile)
     /** Set by the list view: returns (firstVisibleItemIndex, firstVisibleItemScrollOffset). */
     @Volatile var listScrollSource: (() -> Pair<Int, Int>)? = null
 
@@ -524,14 +526,6 @@ class AppState(
         val files = CopyFormatter.files(attachments).map { attachmentFile(it) }.filter { it.exists() }
         val text = CopyFormatter.copyText(item.title, item.body, attachments, onClipboard, { attachmentFile(it).absolutePath }, comment)
         clipboard.setItem(text, png, files)
-    }
-
-    /** PNG bytes of the image file, or null when it cannot be read or decoded (HEIC, SVG, ...). */
-    private fun encodePng(file: File): ByteArray? = try {
-        val img = javax.imageio.ImageIO.read(file)
-        if (img == null) null else java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(img, "png", it) }.toByteArray()
-    } catch (_: Exception) {
-        null
     }
 
     /** Opens the default mail client with the item's title as subject and its copy text as body. */
