@@ -30,13 +30,40 @@ object CopyFormatter {
     }
 
     /**
-     * The text of [format] plus the image to offer as an image flavor: the first
-     * image attachment in list order, or null. With several images only the first
-     * is chosen; every attachment still appears by name in the text.
+     * The attachment to offer as the clipboard image: the first image
+     * attachment in list order, or null when there is none. A clipboard
+     * holds one image, so with several images only this one is chosen.
+     * Whether it can actually go on the clipboard (be decoded) is the
+     * caller's to decide; [copyText] then lists whatever did not make it
+     * with its full path.
      */
-    fun payload(title: String, body: String, attachments: List<Attachment>, trailingComment: String = ""): CopyPayload =
-        CopyPayload(
-            format(title, body, attachments.map { it.originalName }, trailingComment),
-            attachments.firstOrNull { it.kind == AttachmentKind.IMAGE },
-        )
+    fun clipboardImage(attachments: List<Attachment>): Attachment? =
+        attachments.firstOrNull { it.kind == AttachmentKind.IMAGE }
+
+    /**
+     * The Copy text when the clipboard image is [imageOnClipboard] — the
+     * [clipboardImage] that could be decoded, or null when no image went
+     * on the clipboard: that attachment keeps its name alone, and every
+     * other attachment (another image, an image that could not be decoded,
+     * a non-image file) is listed with its full path, `- <file name>
+     * (<full path>)`, so a reader holding the file can open it. An item
+     * whose only image made it to the clipboard therefore copies exactly
+     * as [format] with names.
+     */
+    fun copyText(
+        title: String,
+        body: String,
+        attachments: List<Attachment>,
+        imageOnClipboard: Attachment?,
+        pathOf: (Attachment) -> String,
+        trailingComment: String = "",
+    ): String = format(
+        title,
+        body,
+        attachments.map {
+            if (it.id == imageOnClipboard?.id) it.originalName
+            else "${it.originalName} (${pathOf(it)})"
+        },
+        trailingComment,
+    )
 }

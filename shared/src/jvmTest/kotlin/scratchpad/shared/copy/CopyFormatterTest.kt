@@ -1,9 +1,12 @@
 package scratchpad.shared.copy
 
+import scratchpad.shared.attach.Attachment
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class CopyFormatterTest {
+    private fun att(id: Long, name: String, mime: String?) = Attachment(id, 1, name, "/x/$name", mime, 1, 0)
     @Test
     fun titleAndBody() {
         assertEquals("# T\n\nhello", CopyFormatter.format("T", "hello", emptyList()))
@@ -54,5 +57,40 @@ class CopyFormatterTest {
     @Test
     fun blankTrailingCommentAddsNothing() {
         assertEquals(CopyFormatter.format("T", "body", emptyList()), CopyFormatter.format("T", "body", emptyList(), " \n "))
+    }
+
+    @Test
+    fun clipboardImagePicksFirstImageOrNone() {
+        assertNull(CopyFormatter.clipboardImage(emptyList()))
+        assertNull(CopyFormatter.clipboardImage(listOf(att(1, "a.pdf", "application/pdf"))))
+        val l = listOf(att(1, "a.png", "image/png"), att(2, "b.jpg", "image/jpeg"))
+        assertEquals(l[0], CopyFormatter.clipboardImage(l))
+    }
+
+    @Test
+    fun copyTextKeepsClipboardImageByNameAndOthersGetPath() {
+        val l = listOf(att(1, "a.png", "image/png"), att(2, "b.png", "image/png"))
+        assertEquals(
+            "# T\n\nB\n\nAttachments:\n- a.png\n- b.png (/x/b.png)",
+            CopyFormatter.copyText("T", "B", l, l[0], { it.storedPath }),
+        )
+    }
+
+    @Test
+    fun copyTextWithoutClipboardImageListsEveryPath() {
+        val l = listOf(att(1, "a.pdf", "application/pdf"), att(2, "b.png", "image/png"))
+        assertEquals(
+            "# T\n\nB\n\nAttachments:\n- a.pdf (/x/a.pdf)\n- b.png (/x/b.png)",
+            CopyFormatter.copyText("T", "B", l, null, { it.storedPath }),
+        )
+    }
+
+    @Test
+    fun copyTextWithOneImageOnClipboardIsNamesOnly() {
+        val l = listOf(att(1, "a.png", "image/png"))
+        assertEquals(
+            CopyFormatter.format("T", "B", listOf("a.png")),
+            CopyFormatter.copyText("T", "B", l, l[0], { it.storedPath }),
+        )
     }
 }
