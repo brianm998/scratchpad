@@ -1,5 +1,13 @@
 # 4673 — MASON owns the release draft and its notes
 
+> Superseded in part by
+> [4752](4752-release-dispatch-only-trigger.md) (owner's approval,
+> 2027-01-01): a dispatch is no longer refused outright. MASON's dispatch on
+> the tag it cut, with `dry_run` exactly false, is now the one run that
+> publishes; a dry run, a dispatch on a branch and a pushed tag still cannot.
+> The draft ownership, the notes, the markers, the permissions and the
+> refusals below are unchanged.
+
 The Release workflow no longer writes the draft's notes, and MASON owns the
 draft and its notes. The stage note is `docs/stages/s4920.md`.
 

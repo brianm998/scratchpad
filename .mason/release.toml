@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 # ScratchPad's release train: the desktop app, the one product this repository ships.
-# The `Release` workflow (.github/workflows/release.yml) runs on a `v*` tag push or a
-# manual dispatch (its lines 3-20) and attaches the files to a draft GitHub release whose
-# notes MASON writes (its lines 102-219);
+# The `Release` workflow (.github/workflows/release.yml) runs only on a dispatch (its
+# lines 3-23): MASON dispatches it on the `v*` tag it cut, a dry run on a branch; it
+# attaches the files to a draft GitHub release whose notes MASON writes (its lines
+# 120-255);
 # this file tells MASON the tag pattern, the version and build sources, the expected
 # assets and the notes style. Format: MASON's docs/releases.md, "Release configuration";
 # every key here is one its parser (crates/releases/src/config.rs) accepts, and unknown
@@ -43,18 +44,21 @@ input = "build"
 floor = 0
 
 # The `Release` workflow is this train's provider workflow. Its dispatch declares
-# `version`, `build` and `dry_run` inputs (release.yml:6-20) and its `check` job
-# passes `version` and `build` on as outputs (release.yml:50-54); `dry_run` is named
-# here so MASON knows which input carries the flag, and no dispatched or dry run
-# creates a tag or a release: the gate (release.yml:113-120,
-# scripts/ci/release-gate.sh) runs `publish` only on a tag push that is not a dry run.
+# `version`, `build` and `dry_run` inputs (release.yml:9-23) and its `check` job
+# passes `version` and `build` on as outputs (release.yml:53-57); `dry_run` is named
+# here so MASON knows which input carries the flag, and `build` names the input that
+# carries the build number. MASON owns the tag: the gate (release.yml:133-140,
+# scripts/ci/release-gate.sh) runs `publish` only on MASON's dispatch on a tag ref
+# whose `dry_run` is exactly false, so a dry run, a dispatch on a branch and a pushed
+# tag never create or upload a release.
 [train.github]
 workflows = [{ file = ".github/workflows/release.yml", required = true }]
 version = "version"
+build = "build"
 dry_run = "dry_run"
 
-# What the workflow attaches to the draft (release.yml:127-183) and lists afterwards
-# (release.yml:184-219), the installer names from
+# What the workflow attaches to the draft (release.yml:147-203) and lists afterwards
+# (release.yml:204-255), the installer names from
 # docs/decisions/4373-installer-names.md:6-9 and the targets package.yml's matrix builds.
 [train.assets]
 patterns = [

@@ -190,8 +190,10 @@ all_names.each do |name|
 end
 
 # Exercise release validation and the actual publish step without a token or network.
-# A tag or a dispatch may carry a build number after the version; the script
-# then prints two lines, the version and the build, and one line only without.
+# A dispatch may carry a build number after the version; the script then prints
+# two lines, the version and the build, and one line only without. The tag a
+# real build runs on is built here the same way (v{version}-{build}), and the
+# check job compares it to the dispatched ref.
 require 'digest'
 def validate(event, value, expected, build = nil)
   env = { 'GITHUB_EVENT_NAME' => event, 'GITHUB_REF_NAME' => value, 'VERSION' => value }
@@ -208,16 +210,17 @@ end
 
 validate('workflow_dispatch', '1.0.0', '1.0.0')
 validate('workflow_dispatch', '1.0.0', '1.0.0', '7')
-validate('workflow_dispatch', 'v1.0.0', nil)
-validate('workflow_dispatch', '1.2.3', nil, '0')
-validate('push', 'v1.0.0', '1.0.0')
-validate('push', 'v255.255.65535', '255.255.65535')
-validate('push', 'v1.2.3-4', '1.2.3', '4')
-validate('push', 'v1.0.0-2', '1.0.0', '2')
-validate('push', 'v255.255.65535-9', '255.255.65535', '9')
-%w[v1.0 v0.9.0 v1.0.0-rc1 v256.0.0 v1.256.0 v1.0.65536 v1.00.0 1.0.0 v1.0.18446744073709551616
-   v1.2.3-0 v1.2.3-04 v01.2.3-4 v256.1.2-4 v1.2.65536-4 v1.2.3- v1.2.3-4-5].each do |tag|
-  validate('push', tag, nil)
+validate('workflow_dispatch', '255.255.65535', '255.255.65535')
+validate('workflow_dispatch', '1.2.3', '1.2.3', '4')
+validate('workflow_dispatch', '1.0.0', '1.0.0', '2')
+validate('workflow_dispatch', '255.255.65535', '255.255.65535', '9')
+# Refusals: bad versions, with or without a leading v, and bad builds.
+[['v1.0', nil], ['v0.9.0', nil], ['v1.0.0-rc1', nil], ['v256.0.0', nil],
+ ['v1.256.0', nil], ['v1.0.65536', nil], ['v1.00.0', nil],
+ ['v1.0.18446744073709551616', nil], ['1.2.3-', nil],
+ ['1.2.3', '0'], ['1.2.3', '04'], ['01.2.3', '4'], ['256.1.2', '4'],
+ ['1.2.65536', '4'], ['1.2.3', '4-5']].each do |value, build|
+  validate('workflow_dispatch', value, nil, build)
 end
 
 # The dispatch inputs and the check job's outputs are what the sibling release
@@ -233,6 +236,12 @@ raise 'Dry-run input must default to true' \
 check_outputs = release.dig('check', 'outputs')
 raise 'check must pass the version through' unless check_outputs['version'] == '${{ steps.validate.outputs.version }}'
 raise 'check must pass the build through' unless check_outputs['build'] == '${{ steps.validate.outputs.build }}'
+
+# workflow_dispatch is the only trigger: a pushed tag starts nothing, and MASON
+# dispatches the workflow on the tag it cut
+# (docs/decisions/4752-release-dispatch-only-trigger.md).
+on_block = YAML.load_file('.github/workflows/release.yml')[true]
+raise 'workflow_dispatch must be the only trigger' unless on_block.keys == ['workflow_dispatch']
 
 # The gate is the explicit stop: it wires the event, the ref type and the
 # dry-run input into scripts/ci/release-gate.sh, which the fixtures below run.
@@ -262,9 +271,64 @@ raise 'Write access belongs to publish alone' \
 
 sha = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2'
 
-# The gate script is the stop itself: a dispatch, a non-tag ref and a dry run
-# all print the skip marker and set run=false, so no create or upload can run;
-# only a tag push that is not a dry run prints start and sets run=true.
+# The check job is the gate before tests and packaging on a tag dispatch: the
+# tagged commit must be on main, and the tag must be the one built from the
+# version and build inputs. A dispatch on a branch (a dry run) skips both.
+check_steps = release.dig('check', 'steps')
+main_step = check_steps.find { |step| step['name'] == 'Require tagged commit on main' }
+raise 'The main check must run on every tag ref' unless main_step && main_step['if'] == "github.ref_type == 'tag'"
+validate_step = check_steps.find { |step| step['id'] == 'validate' }
+raise 'validate must see the ref type and the ref name' \
+  unless validate_step.dig('env', 'REF_TYPE') == '${{ github.ref_type }}' &&
+         validate_step.dig('env', 'REF_NAME') == '${{ github.ref_name }}'
+Dir.mktmpdir do |dir|
+  # A real local git repository, no network: a commit origin/main contains
+  # passes the ancestry check, a commit ahead of it fails.
+  git = lambda do |*args|
+    system('git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', *args,
+           chdir: dir, out: File::NULL, err: File::NULL)
+  end
+  git.call('init', '-q', '-b', 'main')
+  git.call('commit', '-q', '--allow-empty', '-m', 'first')
+  git.call('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  _out, error, status = Open3.capture3('bash', '-eo', 'pipefail', '-c', main_step.fetch('run'), chdir: dir)
+  raise "A commit on main must pass the check: #{error}" unless status.success?
+  git.call('commit', '-q', '--allow-empty', '-m', 'second')
+  _out, _error, status = Open3.capture3('bash', '-eo', 'pipefail', '-c', main_step.fetch('run'), chdir: dir)
+  raise 'A commit ahead of origin/main must fail the check' if status.success?
+
+  # The validate step runs the version script and, on a tag ref, compares the
+  # ref to the tag the inputs build.
+  validate_output = "#{dir}/output"
+  run_validate = lambda do |version, build, ref_type, ref_name|
+    env = { 'VERSION' => version, 'REF_TYPE' => ref_type, 'REF_NAME' => ref_name,
+            'GITHUB_SHA' => sha, 'GITHUB_OUTPUT' => validate_output }
+    env['BUILD'] = build unless build.nil?
+    File.write(validate_output, '')
+    out, error, status = Open3.capture3(env, 'bash', '-eo', 'pipefail', '-c', validate_step.fetch('run'))
+    [status, out, error, File.read(validate_output)]
+  end
+  status, out, error, written = run_validate.call('1.0.0', '3', 'tag', 'v1.0.0-3')
+  raise "A dispatch on its own tag must pass: #{error}\n#{out}" unless status.success?
+  raise 'Wrong check outputs' unless written == "version=1.0.0\nbuild=3\n"
+  status, _out, error, written = run_validate.call('1.0.0', nil, 'branch', 'main')
+  raise "A dry run on a branch must pass: #{error}" unless status.success?
+  raise 'Wrong check outputs' unless written == "version=1.0.0\nbuild=\n"
+  # A tag that is not the one built from the inputs fails the check: another
+  # version, a build input the tag lacks, a tag suffix the inputs lack.
+  [['v9.9.9-3', '1.0.0', '3'], ['v1.0.0', '1.0.0', '3'], ['v1.0.0-3', '1.0.0', nil]].each do |ref_name, version, build|
+    status, out, error, _written = run_validate.call(version, build, 'tag', ref_name)
+    raise "A #{ref_name} tag must fail the check: #{error}" if status.success?
+    raise 'A mismatched tag must print the version fail marker' \
+      unless out.include?('::release-step version fail')
+  end
+end
+
+# The gate script is the stop itself: only MASON's dispatch on the tag it cut,
+# with the dry-run input exactly false, prints start and sets run=true. A dry
+# run (true, empty or any other value), a dispatch on a branch, a push and any
+# unknown event or ref type print the skip marker and set run=false, so no
+# create or upload can run.
 Dir.mktmpdir do |dir|
   gate_output = "#{dir}/output"
   run_gate = lambda do |env|
@@ -274,25 +338,23 @@ Dir.mktmpdir do |dir|
     raise "Gate script failed: #{error}" unless status.success?
     [out, File.read(gate_output)]
   end
-  out, written = run_gate.call('EVENT_NAME' => 'workflow_dispatch', 'REF_TYPE' => 'branch',
-                               'DRY_RUN' => 'true', 'SHA' => sha)
-  raise 'Dispatch must skip the upload' \
-    unless out.include?('::release-step upload skip reason=event-workflow_dispatch') && written == "run=false\n"
-  out, written = run_gate.call('EVENT_NAME' => 'push', 'REF_TYPE' => 'branch', 'SHA' => sha)
-  raise 'Non-tag push must skip the upload' \
-    unless out.include?('::release-step upload skip reason=event-push') && written == "run=false\n"
-  out, written = run_gate.call('EVENT_NAME' => 'push', 'REF_TYPE' => 'tag',
-                               'DRY_RUN' => 'true', 'SHA' => sha)
-  raise 'Dry run must skip the upload' \
-    unless out.include?('::release-step upload skip reason=dry-run') && written == "run=false\n"
-  out, written = run_gate.call('EVENT_NAME' => 'push', 'REF_TYPE' => 'tag',
+  out, written = run_gate.call('EVENT_NAME' => 'workflow_dispatch', 'REF_TYPE' => 'tag',
                                'DRY_RUN' => 'false', 'SHA' => sha)
-  raise 'Tag push must run the upload' \
+  raise 'MASON dispatch on its tag must run the upload' \
     unless out.include?("::release-step upload start sha=#{sha}") && written == "run=true\n"
-  # On a tag push the dry-run input is empty, not false.
-  out, written = run_gate.call('EVENT_NAME' => 'push', 'REF_TYPE' => 'tag', 'SHA' => sha)
-  raise 'Tag push without the input must run the upload' \
-    unless out.include?("::release-step upload start sha=#{sha}") && written == "run=true\n"
+  [
+    [{ 'EVENT_NAME' => 'workflow_dispatch', 'REF_TYPE' => 'tag', 'DRY_RUN' => 'true' }, 'dry-run'],
+    [{ 'EVENT_NAME' => 'workflow_dispatch', 'REF_TYPE' => 'tag' }, 'dry-run'],
+    [{ 'EVENT_NAME' => 'workflow_dispatch', 'REF_TYPE' => 'tag', 'DRY_RUN' => 'maybe' }, 'dry-run'],
+    [{ 'EVENT_NAME' => 'workflow_dispatch', 'REF_TYPE' => 'branch', 'DRY_RUN' => 'false' },
+     'event-workflow_dispatch-ref-branch'],
+    [{ 'EVENT_NAME' => 'push', 'REF_TYPE' => 'tag', 'DRY_RUN' => 'false' }, 'event-push-ref-tag'],
+    [{ 'REF_TYPE' => 'tag', 'DRY_RUN' => 'false' }, 'event-unknown-ref-tag']
+  ].each do |env, reason|
+    out, written = run_gate.call(env.merge('SHA' => sha))
+    raise "A #{reason} must skip the upload" \
+      unless out.include?("::release-step upload skip reason=#{reason}") && written == "run=false\n"
+  end
 end
 
 publish_steps = release.fetch('publish').fetch('steps')

@@ -1,5 +1,14 @@
 # 4671 — The `v{version}-{build}` tag and the script's two-line output
 
+> Superseded in part by
+> [4752](4752-release-dispatch-only-trigger.md) (owner's approval,
+> 2027-01-01): the `publish` gate no longer stays push-only. The Release
+> workflow runs only on `workflow_dispatch`, and the gate runs `publish` only
+> on MASON's dispatch on a tag ref with `dry_run` exactly false;
+> `scripts/release-version.sh` reads the dispatch inputs, not the pushed tag.
+> The tag form, the two-line output and the version-only installer names below
+> are unchanged.
+
 Three rules for release tags, recorded because a later task or a maintainer
 may need to look them up. The stage note is `docs/stages/s4918.md`.
 
