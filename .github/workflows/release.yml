@@ -197,10 +197,26 @@ jobs:
           SHA: ${{ github.sha }}
           ATTACH: ${{ steps.attach.outcome }}
         run: |
-          if ! assets=$(gh api --paginate "repos/{owner}/{repo}/releases/tags/$TAG/assets" |
-            jq -cs 'add // []'); then
+          list_fail() {
             echo '::release-step upload fail stage=post-upload reason=list'
             exit 1
+          }
+          # Assets are listed by release id: GitHub serves no assets under a
+          # tag path, and its tag lookup answers published releases only,
+          # while this one is still a draft. So the draft is found the way the
+          # attach step finds it, as the one release whose tag, built sha and
+          # draft flag all match, and anything else (a failed lookup, no
+          # match, more than one) stops the run.
+          if ! id=$(gh api --paginate 'repos/{owner}/{repo}/releases' |
+            jq -sr --arg tag "$TAG" --arg sha "$SHA" '
+              [.[][] | select(.tag_name == $tag and .draft == true and .target_commitish == $sha) | .id] |
+              if length == 1 and .[0] != null then .[0] else empty end'); then
+            list_fail
+          fi
+          [[ -n $id ]] || list_fail
+          if ! assets=$(gh api --paginate "repos/{owner}/{repo}/releases/$id/assets" |
+            jq -cs 'add // []'); then
+            list_fail
           fi
           echo "$assets" | jq -r '.[] | "::release-step upload assets name=\(.name) size=\(.size)"'
           echo "assets=$(echo "$assets" | jq -c 'map(.name)')" >> "$GITHUB_OUTPUT"
