@@ -289,11 +289,12 @@ still work as app shortcuts in native mode and outside a text field).
   density font scale. The choice persists in settings.
 - **Automated UI tests** → Offscreen Compose UI tests only; nothing is
   shown on the Mac's screen during automated runs.
-- **Releases** → Made by pushing a `v{version}-{build}` tag on a commit on
-  `main`; the owner's choice, 2026-12-31: "two builds of one version never
-  share a tag", so a second build of `1.0.0` is `v1.0.0-2`. MASON cuts the
-  build, pushes the tag and owns the draft GitHub release and its notes; the
-  workflow only attaches the files, and the owner publishes the draft.
+- **Releases** → Made by pushing a `vX.Y.Z-B` tag (`v{version}-{build}`) on a
+  commit on `main`; the owner's choice, 2026-12-31: "two builds of one
+  version never share a tag", so a second build of `1.0.0` is `v1.0.0-2`.
+  MASON cuts the build, pushes the tag and owns the draft GitHub release and
+  its notes; the workflow only attaches the files, and the owner publishes
+  the draft.
   Packages: macOS arm64 and x64 dmg, Windows x64 msi, Linux x64 deb.
   (Decisions 4659, 4671 and 4673.)
 
