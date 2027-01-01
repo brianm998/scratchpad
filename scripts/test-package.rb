@@ -243,15 +243,52 @@ raise 'check must pass the build through' unless check_outputs['build'] == '${{ 
 on_block = YAML.load_file('.github/workflows/release.yml')[true]
 raise 'workflow_dispatch must be the only trigger' unless on_block.keys == ['workflow_dispatch']
 
+publish_steps = release.fetch('publish').fetch('steps')
 # The gate is the explicit stop: it wires the event, the ref type and the
 # dry-run input into scripts/ci/release-gate.sh, which the fixtures below run.
-gate = release.fetch('publish').fetch('steps').first
-raise 'Publish must stay behind the gate' unless gate['id'] == 'gate'
+gate = publish_steps.find { |step| step['id'] == 'gate' }
+raise 'Publish must keep the gate' unless gate
 raise 'Gate must see the event, the ref type and the dry-run input' \
   unless gate.dig('env', 'EVENT_NAME') == '${{ github.event_name }}' &&
          gate.dig('env', 'REF_TYPE') == '${{ github.ref_type }}' &&
          gate.dig('env', 'DRY_RUN') == '${{ inputs.dry_run }}' &&
          gate.fetch('run').include?('scripts/ci/release-gate.sh')
+
+# The gate runs a file of the repository, so publish must check the repository
+# out first: without actions/checkout the job starts in an empty workspace and
+# every run failed at its first step with exit 127 (run 53210874516). The
+# checkout is the first step and comes before the artifact download too,
+# because checkout cleans the workspace and would delete the installers the
+# download step brings in. It keeps no credentials: nothing in the job pushes.
+checkout = publish_steps.find { |step| step['uses'].to_s.start_with?('actions/checkout') }
+download_step = publish_steps.find { |step| step['uses'].to_s.start_with?('actions/download-artifact') }
+raise 'Publish must check the repository out' unless checkout
+raise 'Publish checkout must persist no credentials' \
+  unless checkout.dig('with', 'persist-credentials') == false
+raise 'The checkout must come before the gate' \
+  unless publish_steps.index(checkout) < publish_steps.index(gate)
+raise 'The checkout must come before the artifact download' \
+  unless download_step && publish_steps.index(checkout) < publish_steps.index(download_step)
+
+# The same mistake in any workflow: a job whose run step uses a file of the
+# repository (scripts/…, ./gradlew, .mason/…) must have an actions/checkout
+# step before it, or the file is not there on the runner. A job that only calls
+# a reusable workflow has no steps of its own and is skipped.
+repo_file = %r{scripts/|\./gradlew|\.mason/}
+Dir['.github/workflows/*.yml'].sort.each do |file|
+  YAML.load_file(file).fetch('jobs').each do |name, job|
+    next unless job.is_a?(Hash) && job['steps'].is_a?(Array)
+    checked_out_at = nil
+    job['steps'].each_with_index do |step, index|
+      checked_out_at = index if step['uses'].to_s.start_with?('actions/checkout')
+      body = step['run'].to_s
+      next if body.empty? || !body.match?(repo_file)
+      raise "#{file}: job #{name} runs a repository file without an earlier " \
+            'actions/checkout (the file would be missing on the runner)' \
+        unless checked_out_at && checked_out_at < index
+    end
+  end
+end
 
 # MASON owns the draft and its notes (docs/decisions/4673): the workflow
 # never passes a notes flag, and it never names the assets from the tag.
@@ -357,10 +394,8 @@ Dir.mktmpdir do |dir|
   end
 end
 
-publish_steps = release.fetch('publish').fetch('steps')
 attach_step = publish_steps.find { |step| step['id'] == 'attach' }
 list_step = publish_steps.find { |step| step['id'] == 'list' }
-download_step = publish_steps.find { |step| step['uses'].to_s.start_with?('actions/download-artifact') }
 gated = [download_step, attach_step, list_step].all? do |step|
   !step.nil? && step['if'].to_s.include?("steps.gate.outputs.run == 'true'")
 end
