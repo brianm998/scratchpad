@@ -309,19 +309,31 @@ attach = attach_step.fetch('run')
 list = list_step.fetch('run')
 installers = %w[macos-arm64.dmg macos-x64.dmg windows-x64.msi linux-x64.deb].map { |s| "ScratchPad-1.0.0-#{s}" }
 # The gh stub answers the releases list from $RELEASES and the assets list
-# from $ASSETS, records every gh release call, and can fail the create or the
-# upload on demand.
+# from $ASSETS — but only at releases/<id>/assets for an id that is in
+# $RELEASES, the one path GitHub serves, so a listing that asks for the assets
+# under a tag fails here as it does on GitHub. It records every gh release
+# call, and can fail the create or the upload on demand.
 stub = <<~'SH'
   gh() {
     case $1 in
       api)
-        if [[ $3 == */tags/* ]]; then
-          [[ ${ASSETS:-ok} != error ]] || return 1
-          echo "$ASSETS"
-        else
-          [[ ${RELEASES:-ok} != error ]] || return 1
-          echo "$RELEASES"
-        fi
+        case $3 in
+          */releases)
+            [[ ${RELEASES:-ok} != error ]] || return 1
+            echo "$RELEASES"
+            ;;
+          */assets)
+            [[ $3 == */releases/*/assets ]] || return 1
+            id=${3#*/releases/}
+            id=${id%%/*}
+            echo "$RELEASES" |
+              jq -sr -e --arg id "$id" '[.[][] | select((.id | tostring) == $id)] | length == 1' \
+                >/dev/null || return 1
+            [[ ${ASSETS:-ok} != error ]] || return 1
+            echo "$ASSETS"
+            ;;
+          *) return 1 ;;
+        esac
         ;;
       release)
         echo "$@" >> calls
@@ -413,23 +425,39 @@ Dir.mktmpdir do |dir|
     unless out.include?('::release-step upload fail stage=post-upload reason=upload')
 end
 
+# GitHub serves a release's assets only under its id, never under a tag: the
+# listing must find the draft the way the attach step does and then ask for
+# that id's assets. Nothing in the workflows or the CI scripts may ask for the
+# assets of a tag again.
+raise 'The listing must ask for the assets of a release id' \
+  unless list.include?('releases/$id/assets')
+Dir['.github/**/*.{yml,yaml}', 'scripts/ci/*.sh'].each do |file|
+  raise "#{file} must not ask for the assets of a tag" \
+    if File.read(file).match?(%r{releases/tags/[^\s"']*/assets})
+end
+
 # The listing declares the draft's assets: one marker per asset with its size,
 # the same names as the step output, then a done line or a missing-asset one.
-# A failed lookup stops the run; a failed attach lists what is there and adds
-# no done or fail line, so MASON can tell a failure before the upload from one
-# after it.
+# A failed lookup, no matching draft or more than one stops the run; a failed
+# attach lists what is there and adds no done or fail line, so MASON can tell
+# a failure before the upload from one after it.
 asset_names = installers + ['SHA256SUMS.txt']
 assets_json = asset_names.each_with_index.map { |name, index| { 'name' => name, 'size' => 11 + index } }
+assets = JSON.generate(assets_json)
+other_sha = '0' * 40
+draft = { 'id' => 4815, 'tag_name' => 'v1.0.0-1', 'draft' => true, 'target_commitish' => sha }
+listed = JSON.generate([draft,
+                        { 'id' => 246, 'tag_name' => 'v0.9.0', 'draft' => true, 'target_commitish' => sha }])
 Dir.mktmpdir do |dir|
   list_output = "#{dir}/output"
-  run_list = lambda do |assets, attach_outcome|
-    env = { 'TAG' => 'v1.0.0-1', 'VERSION' => '1.0.0', 'SHA' => sha, 'ASSETS' => assets,
-            'ATTACH' => attach_outcome, 'GITHUB_OUTPUT' => list_output }
+  run_list = lambda do |releases, listed_assets, attach_outcome|
+    env = { 'TAG' => 'v1.0.0-1', 'VERSION' => '1.0.0', 'SHA' => sha, 'RELEASES' => releases,
+            'ASSETS' => listed_assets, 'ATTACH' => attach_outcome, 'GITHUB_OUTPUT' => list_output }
     File.write(list_output, '')
     out, error, status = Open3.capture3(env, 'bash', '-eo', 'pipefail', '-c', stub + list, chdir: dir)
     [status, out, error, File.read(list_output)]
   end
-  status, out, error, written = run_list.call(JSON.generate(assets_json), 'success')
+  status, out, error, written = run_list.call(listed, assets, 'success')
   raise "Listing failed: #{error}" unless status.success?
   assets_json.each do |asset|
     raise 'Missing asset marker' \
@@ -439,20 +467,41 @@ Dir.mktmpdir do |dir|
   raise 'Wrong done marker' unless out.include?("::release-step upload done sha=#{sha} assets=5\n")
   # One asset missing: the run fails after the upload and names the file.
   missing = assets_json.reject { |asset| asset['name'] == 'SHA256SUMS.txt' }
-  status, out, _error, _written = run_list.call(JSON.generate(missing), 'success')
+  status, out, _error, _written = run_list.call(listed, JSON.generate(missing), 'success')
   raise 'Missing asset must exit 1' if status.success?
   raise 'Missing asset must name itself' \
     unless out.include?('::release-step upload fail stage=post-upload reason=missing-asset name=SHA256SUMS.txt')
-  # A failed lookup stops the run without a done line.
-  status, out, _error, _written = run_list.call('error', 'success')
-  raise 'Failed asset lookup must exit 1' if status.success?
-  raise 'Failed asset lookup must not print done' if out.include?('::release-step upload done')
+  # A failed releases lookup, a failed assets lookup, no draft for this tag and
+  # sha, a published or another sha's release of the tag, and two drafts of it:
+  # each stops the run with the list marker and no done or fail-elsewhere line.
+  [
+    ['error', assets, 'releases lookup'],
+    [listed, 'error', 'assets lookup'],
+    ['[]', assets, 'no draft'],
+    [JSON.generate([{ 'id' => 7, 'tag_name' => 'v1.0.0-1', 'draft' => true, 'target_commitish' => other_sha }]),
+     assets, 'another sha'],
+    [JSON.generate([{ 'id' => 8, 'tag_name' => 'v1.0.0-1', 'draft' => false, 'target_commitish' => sha }]),
+     assets, 'a published release'],
+    [JSON.generate([draft, draft.merge('id' => 4816)]), assets, 'two drafts']
+  ].each do |releases, listed_assets, why|
+    status, out, _error, _written = run_list.call(releases, listed_assets, 'success')
+    raise "A #{why} must exit 1" if status.success?
+    raise "A #{why} must mark stage=post-upload reason=list: #{out}" \
+      unless out.include?('::release-step upload fail stage=post-upload reason=list')
+    raise "A #{why} must add no done line" if out.include?('::release-step upload done')
+  end
   # A failed attach has already failed the run: the listing shows what is
   # there and adds no done or fail line.
-  status, out, _error, _written = run_list.call(JSON.generate(assets_json), 'failure')
+  status, out, _error, _written = run_list.call(listed, assets, 'failure')
   raise 'Listing after a failed attach must succeed' unless status.success?
   raise 'Failed attach must add no done or fail line' \
     if out.include?('::release-step upload done') || out.include?('::release-step upload fail')
+  # The assets of a tag are no path GitHub serves, so the stub refuses them:
+  # the listing above would have failed against a workflow that asked for them.
+  _out, _error, status = Open3.capture3({ 'TAG' => 'v1.0.0-1', 'RELEASES' => listed, 'ASSETS' => assets },
+                                        'bash', '-eo', 'pipefail', '-c',
+                                        stub + 'gh api --paginate "repos/{owner}/{repo}/releases/tags/$TAG/assets"')
+  raise 'The stub must refuse the assets of a tag' if status.success?
 end
 
 # Every run of the workflow prints the same five step markers, so MASON can
