@@ -99,6 +99,10 @@ mark done.
   menu with "Open", "Move to note…" and "Delete". "Move to note…" picks
   another item and moves the record and the copied file to it. Delete asks
   for confirmation, then removes the record and the copied file.
+- Dragging an attachment icon out of the window offers its stored file to
+  other applications as a file list, with copy as the only action, so the
+  stored original is never moved or altered. A drag that ends back on the
+  edit view adds nothing; if the stored file is gone, no drag starts.
 - Deleting an item deletes its attachments.
 
 **Screens**

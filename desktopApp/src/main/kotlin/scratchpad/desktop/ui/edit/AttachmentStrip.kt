@@ -27,6 +27,7 @@ fun AttachmentStrip(app: AppState, itemId: Long, modifier: Modifier = Modifier) 
     var pendingDelete by remember { mutableStateOf<Attachment?>(null) }
     Row(modifier.testTag("attachment-slot"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         attachments.forEach { a ->
+            val file = app.attachmentFile(a)
             ContextMenuArea(items = {
                 listOf(
                     ContextMenuItem("Open") { app.openAttachment(a) },
@@ -34,7 +35,10 @@ fun AttachmentStrip(app: AppState, itemId: Long, modifier: Modifier = Modifier) 
                     ContextMenuItem("Delete") { pendingDelete = a },
                 )
             }) {
-                AttachmentIcon(a, app.attachmentFile(a), onOpen = { app.openAttachment(a) })
+                AttachmentIcon(
+                    a, file, onOpen = { app.openAttachment(a) },
+                    modifier = Modifier.attachmentDragSource(file),
+                )
             }
         }
     }
