@@ -72,16 +72,20 @@ attachments) instead of the platform default.
 
 ## Releasing
 
-Releases are built by the `Release` workflow (`.github/workflows/release.yml`). It
-runs the tests, builds the four installers (`package.yml`) and creates a draft
-GitHub release.
+MASON owns the release train (`.mason/release.toml`): it cuts the build, pushes the
+tag, watches the run and owns the draft GitHub release and its notes. The `Release`
+workflow (`.github/workflows/release.yml`) runs the tests, builds the four
+installers (`package.yml`) and attaches them to the draft; it never writes the
+draft's notes, and nothing in it makes a build public — publication stays with
+the owner.
 
 1. **Dry run.** On GitHub, open Actions → Release → **Run workflow**, pick the branch
    and enter a version such as `1.2.3`, with an optional build number such as `4`.
    `dry_run` defaults to true, so a manual run never uploads. It tests and packages
    the installers but creates no release; the installers are attached to the run as
    artifacts.
-2. **Tag.** Tag a commit that is on `main` and push the tag:
+2. **Tag.** MASON pushes an annotated `vX.Y.Z-B` tag on a commit that is on `main`;
+   a hand-pushed tag of the same form works the same way:
 
    ```sh
    git tag -a v1.2.3-1 <commit>
@@ -89,12 +93,12 @@ GitHub release.
    ```
 
    The workflow fails if the tagged commit is not on `main`.
-3. **Wait** for the Release workflow to finish (Actions tab).
+3. **Wait** for the Release workflow to finish (Actions tab). MASON watches the
+   run, confirms the five files below are on the draft and writes its notes.
 4. **Check the draft.** Under Releases, open the draft for the tag. It should list
    `ScratchPad-1.2.3-macos-arm64.dmg`, `ScratchPad-1.2.3-macos-x64.dmg`,
    `ScratchPad-1.2.3-windows-x64.msi`, `ScratchPad-1.2.3-linux-x64.deb` and
-   `SHA256SUMS.txt`. Download them, check them against `SHA256SUMS.txt`, and edit
-   the generated notes if you like.
+   `SHA256SUMS.txt`. Download them and check them against `SHA256SUMS.txt`.
 5. **Publish.** Press **Publish release**.
 
 The tag sets the version: `v1.2.3-1` builds `1.2.3` build `1`, ignoring
