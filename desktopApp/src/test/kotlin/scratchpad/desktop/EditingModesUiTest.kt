@@ -67,6 +67,24 @@ class EditingModesUiTest {
         waitForIdle()
     }
 
+    /**
+     * The FIND chord only bumps [scratchpad.desktop.AppState.searchFocusRequest]; SearchBox focuses
+     * the field from a LaunchedEffect, so focus lands a frame or two after the key event and one
+     * `waitForIdle()` can read the semantics mid-focus-change, where Compose throws its own internal
+     * error. Wait for the chord to have reached the app shortcut, then for the focus, and finish
+     * with the plain assertion so a search box that never takes focus still fails loudly.
+     */
+    private fun ComposeUiTest.awaitSearchFocus(f: Fixture, mode: EditingMode, mac: Boolean) {
+        val where = "$mode mac=$mac"
+        waitUntil(conditionDescription = "$where FIND chord", timeoutMillis = 10_000) {
+            f.state.searchFocusRequest.value > 0
+        }
+        waitUntil(conditionDescription = "$where search field focus", timeoutMillis = 10_000) {
+            runCatching { onNodeWithTag("search-field").assertIsFocused() }.isSuccess
+        }
+        onNodeWithTag("search-field").assertIsFocused()
+    }
+
     private fun assertNewItemOpened(f: Fixture, msg: String) {
         val sc = f.state.screen.value
         assert(sc is Screen.ItemEdit && sc.itemId != f.item.id) { "$msg: screen is $sc" }
@@ -120,7 +138,7 @@ class EditingModesUiTest {
         open(f, mode, mac)
         // Windows/Linux: Ctrl-F is the mode's in emacs/vi, so use Ctrl-Shift-F there.
         chord(mac, Key.F, Key.F, shift = !mac && mode != EditingMode.NATIVE)
-        onNodeWithTag("search-field").assertIsFocused()
+        awaitSearchFocus(f, mode, mac)
         assertEquals("hello world", f.state.editSource!!.body.text)
         f.scope.cancel()
     }
@@ -130,7 +148,7 @@ class EditingModesUiTest {
         val f = Fixture()
         open(f, mode, mac)
         chord(mac, Key.F, Key.F, shift = !mac)
-        onNodeWithTag("search-field").assertIsFocused()
+        awaitSearchFocus(f, mode, mac)
         if (!mac) {
             onNodeWithTag("edit-body").performClick()
             chord(mac, Key.N, Key.N, shift = true)
