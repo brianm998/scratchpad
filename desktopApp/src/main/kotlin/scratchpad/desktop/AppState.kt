@@ -11,7 +11,6 @@ import scratchpad.desktop.platform.ClipboardService
 import scratchpad.desktop.platform.FileOpener
 import scratchpad.desktop.platform.NoOpFileOpener
 import scratchpad.shared.attach.Attachment
-import scratchpad.shared.attach.AttachmentKind
 import scratchpad.shared.attach.AttachmentStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
@@ -173,7 +172,6 @@ class AppState(
 
     val itemDeletion = ItemDeletion(itemRepo, scope)
     val attachmentAdding = AttachmentAdding(attachments, scope)
-    val copyNotice = CopyNotice()
     val attachmentMove = AttachmentMove(itemRepo, attachments, { _statuses.value.map { it.id }.toSet() }, scope)
     /** Set by the list view: returns (firstVisibleItemIndex, firstVisibleItemScrollOffset). */
     @Volatile var listScrollSource: (() -> Pair<Int, Int>)? = null
@@ -520,9 +518,12 @@ class AppState(
         val candidate = CopyFormatter.clipboardImage(attachments)
         val png = candidate?.let { encodePng(attachmentFile(it)) }
         val onClipboard = if (png != null) candidate else null
+        // The file list is independent of decoding: an undecodable image (HEIC,
+        // SVG) still brings the other attachments along. A stored file that is
+        // gone is left out rather than failing the copy.
+        val files = CopyFormatter.files(attachments).map { attachmentFile(it) }.filter { it.exists() }
         val text = CopyFormatter.copyText(item.title, item.body, attachments, onClipboard, { attachmentFile(it).absolutePath }, comment)
-        if (png == null) clipboard.setText(text) else clipboard.setItem(text, png)
-        copyNotice.publish(if (png != null) 1 else 0, attachments.count { it.kind == AttachmentKind.IMAGE })
+        clipboard.setItem(text, png, files)
     }
 
     /** PNG bytes of the image file, or null when it cannot be read or decoded (HEIC, SVG, ...). */

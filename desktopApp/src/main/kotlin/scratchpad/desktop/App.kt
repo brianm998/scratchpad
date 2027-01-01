@@ -5,11 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
@@ -78,14 +75,6 @@ fun App(state: AppState, mac: Boolean = isMac) {
             val focus = remember { FocusRequester() }
             var hasFocus by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
             val screen by state.screen.collectAsState()
-            // A copy that left images out of the clipboard says so, once, wherever Copy was pressed.
-            val snackbarHost = remember { SnackbarHostState() }
-            val copyNotice by state.copyNotice.message.collectAsState()
-            LaunchedEffect(copyNotice) {
-                val notice = copyNotice ?: return@LaunchedEffect
-                snackbarHost.showSnackbar(notice)
-                state.copyNotice.consume()
-            }
             // When a screen change leaves nothing focused (the edit field went away), take focus
             // back so window-level shortcuts keep working without a click.
             LaunchedEffect(screen) {
@@ -122,7 +111,6 @@ fun App(state: AppState, mac: Boolean = isMac) {
                     MainPane(state, Modifier.weight(1f).fillMaxHeight())
                 }
             }
-            SnackbarHost(snackbarHost, Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 24.dp))
             }
         }
     }

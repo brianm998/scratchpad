@@ -31,14 +31,24 @@ object CopyFormatter {
 
     /**
      * The attachment to offer as the clipboard image: the first image
-     * attachment in list order, or null when there is none. A clipboard
-     * holds one image, so with several images only this one is chosen.
+     * attachment in list order, or null when there is none. An image
+     * flavor holds one image, so with several images only this one is
+     * chosen; the others go with [files].
      * Whether it can actually go on the clipboard (be decoded) is the
      * caller's to decide; [copyText] then lists whatever did not make it
      * with its full path.
      */
     fun clipboardImage(attachments: List<Attachment>): Attachment? =
         attachments.firstOrNull { it.kind == AttachmentKind.IMAGE }
+
+    /**
+     * The attachments Copy offers to the clipboard as a file list, next to
+     * the text and the [clipboardImage]: all of them in list order when the
+     * item has two or more attachments and at least one is an image, none
+     * otherwise ([CopyPayload.files]). The rule does not depend on whether an
+     * image can be decoded, so an undecodable one still brings the list.
+     */
+    fun files(attachments: List<Attachment>): List<Attachment> = CopyPayload.files(attachments)
 
     /**
      * The Copy text when the clipboard image is [imageOnClipboard] — the

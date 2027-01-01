@@ -2,13 +2,17 @@ package scratchpad.desktop.platform
 
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
+import java.io.File
 
 /** Writes text to the system clipboard; faked in tests. */
 interface ClipboardService {
     fun setText(text: String)
 
-    /** Text plus, when [png] is given, that image as an image flavor. */
-    fun setItem(text: String, png: ByteArray?) = setText(text)
+    /**
+     * Text plus, when [png] is given, that image as an image flavor, plus
+     * [files] as a file list when it is not empty.
+     */
+    fun setItem(text: String, png: ByteArray?, files: List<File> = emptyList()) = setText(text)
 
     /** Current clipboard text, or null when empty or not text. */
     fun getText(): String? = null
@@ -20,8 +24,8 @@ class AwtClipboardService : ClipboardService {
         Toolkit.getDefaultToolkit().systemClipboard.setContents(selection, selection)
     }
 
-    override fun setItem(text: String, png: ByteArray?) {
-        val t = ItemTransferable(text, png)
+    override fun setItem(text: String, png: ByteArray?, files: List<File>) {
+        val t = ItemTransferable(text, png, files)
         Toolkit.getDefaultToolkit().systemClipboard.setContents(t, null)
     }
 
