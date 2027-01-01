@@ -39,7 +39,9 @@ fun Modifier.fileDropTarget(onFiles: (List<String>) -> Unit): Modifier {
     val current by rememberUpdatedState(onFiles)
     val deliver: (List<String>) -> Boolean = remember {
         { paths ->
-            if (paths.isEmpty()) false else { current(paths); true }
+            // Ignore a drop while an attachment is being dragged out, so the edit view
+            // does not attach a duplicate of the file it is dragging.
+            if (paths.isEmpty() || AttachmentDragState.isDragging) false else { current(paths); true }
         }
     }
     val target = remember {
@@ -57,6 +59,9 @@ fun Modifier.fileDropTarget(onFiles: (List<String>) -> Unit): Modifier {
     }
     return this
         .semantics { dropFiles = deliver }
-        .background(if (hovering) Color(0x2237A0FF) else Color.Transparent)
-        .dragAndDropTarget(shouldStartDragAndDrop = { it.dragData() is DragData.FilesList }, target = target)
+        .background(if (hovering && !AttachmentDragState.isDragging) Color(0x2237A0FF) else Color.Transparent)
+        .dragAndDropTarget(
+            shouldStartDragAndDrop = { it.dragData() is DragData.FilesList && !AttachmentDragState.isDragging },
+            target = target,
+        )
 }
