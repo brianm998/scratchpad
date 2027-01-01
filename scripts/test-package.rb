@@ -652,6 +652,113 @@ Dir.mktmpdir do |dir|
   raise 'Wrong notarization sequence' unless File.readlines("#{dir}/calls").map(&:strip) == expected
 end
 
+# codesign does not search a --keychain file to resolve the signing identity's
+# certificate chain unless it is also on the user's keychain search list (man
+# codesign; docs/decisions/4384-macos-signing.md). The import script must
+# prepend the new keychain to the user search list, keeping every existing
+# entry, before it looks for the identity, and must not touch the default
+# keychain. The stub records every security call and answers find-identity
+# from $IDENTITIES.
+security_stub = <<~'SH'
+  security() {
+    echo "security $*" >> "$STUB_CALLS"
+    case $1 in
+      find-identity)
+        if [[ -n ${IDENTITIES:-} ]]; then
+          printf '%s\n' "$IDENTITIES"
+        else
+          echo '  1) ABC "Developer ID Application: Example (TEAM)"'
+        fi
+        ;;
+      list-keychains)
+        if [[ " $* " != *" -s "* ]]; then
+          printf '    "/Library/Keychains/System.keychain"\n'
+          printf '    "/Users/runner/Library/Keychains/login.keychain-db"\n'
+        fi
+        ;;
+    esac
+  }
+  base64() { cat >/dev/null; }
+SH
+Dir.mktmpdir do |dir|
+  calls_file = "#{dir}/security-calls"
+  keychain = "#{dir}/scratchpad.keychain-db"
+  run_import = lambda do |overrides = {}|
+    File.write(calls_file, '')
+    env = { 'RUNNER_TEMP' => dir, 'GITHUB_OUTPUT' => "#{dir}/output", 'STUB_CALLS' => calls_file,
+            'APPLE_TEAM_ID' => 'TEAM', 'MACOS_CERTIFICATE_P12' => 'cDEy',
+            'MACOS_CERTIFICATE_PASSWORD' => 'fixture-password' }.merge(overrides)
+    out, err, status = Open3.capture3(env, 'bash', '-c',
+                                      security_stub + 'source scripts/ci/import-macos-certificate.sh')
+    [status, out, err, File.readlines(calls_file).map(&:chomp)]
+  end
+
+  status, out, err, calls = run_import.call
+  raise "Import failed: #{err}" unless status.success?
+  listed = calls.index { |line| line.start_with?('security list-keychains -d user -s ') }
+  found = calls.index { |line| line.start_with?('security find-identity') }
+  raise 'Import must put the keychain on the search list' unless listed
+  raise 'The search list must be set before find-identity' unless found && listed < found
+  read = calls.index { |line| line == 'security list-keychains -d user' }
+  raise 'The import must read the search list before writing it' unless read && read < listed
+  expected = "security list-keychains -d user -s #{keychain} " \
+             '/Library/Keychains/System.keychain /Users/runner/Library/Keychains/login.keychain-db'
+  raise "Wrong search list call: #{calls[listed]}" unless calls[listed] == expected
+  raise 'The default keychain must not change' if calls.any? { |line| line.include?('default-keychain') }
+  raise 'Import printed a secret' if (out + err).include?('fixture-password')
+
+  # The import still fails unless exactly one matching Developer ID Application
+  # identity is found: no identity at all, and two of them.
+  status, _out, err, = run_import.call('IDENTITIES' => '  0 valid identities found')
+  raise 'No identity must fail' if status.success?
+  two = "  1) A \"Developer ID Application: One (TEAM)\"\n" \
+        "  2) B \"Developer ID Application: Two (TEAM)\""
+  status, _out, _err = run_import.call('IDENTITIES' => two)
+  raise 'Two identities must fail' if status.success?
+end
+
+# Compose hides codesign's own error output in its log files, so a step right
+# after Package prints them when that step failed on macOS. It runs only then
+# (never for a green package, nor on Windows or Linux), prints only the
+# codesign-* logs, and exits 0 when there are none, so the job stays red from
+# the original failure alone.
+package_index = steps.index { |step| step['id'] == 'package' }
+log_step = steps[package_index + 1]
+raise 'The codesign log step must come right after Package' unless log_step
+raise 'Wrong log step name' unless log_step['name'] == 'Print codesign logs'
+raise 'The log step must run only on a failed macOS Package step' \
+  unless log_step['if'] == "failure() && runner.os == 'macOS' && steps.package.outcome == 'failure'"
+delete_step = steps.find { |step| step['name'] == 'Delete signing keychain' }
+raise 'Delete signing keychain must stay if: always()' \
+  unless delete_step && delete_step['if'].to_s.include?('always()')
+
+log_run = log_step.fetch('run')
+Dir.mktmpdir do |dir|
+  logs = "#{dir}/desktopApp/build/compose/logs/createDistributable"
+  FileUtils.mkdir_p(logs)
+  File.write("#{logs}/codesign-111-err.txt",
+             "err: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.\n")
+  File.write("#{logs}/codesign-222-out.txt", "out: signed\n")
+  File.write("#{logs}/createDistributable-out.txt", 'unrelated log')
+  out, err, status = Open3.capture3('bash', '-eo', 'pipefail', '-c', log_run, chdir: dir)
+  raise "Codesign logs were not printed: #{err}" \
+    unless status.success? && out.include?('SecKeychainSearchCopyNext') && out.include?('out: signed')
+  raise 'The step must print codesign-* logs only' if out.include?('unrelated log')
+  raise 'The step must print each file name with its contents in a group' \
+    unless out.include?("::group::desktopApp/build/compose/logs/createDistributable/codesign-111-err.txt\n" \
+                        "err: SecKeychainSearchCopyNext")
+
+  # A failed Package that left no codesign logs at all: the step succeeds.
+  FileUtils.rm_rf("#{dir}/desktopApp")
+  _out, err, status = Open3.capture3('bash', '-eo', 'pipefail', '-c', log_run, chdir: dir)
+  raise "A missing logs folder must not fail the step: #{err}" unless status.success?
+
+  # An existing but empty logs folder: the step succeeds too.
+  FileUtils.mkdir_p(logs)
+  _out, err, status = Open3.capture3('bash', '-eo', 'pipefail', '-c', log_run, chdir: dir)
+  raise "An empty logs folder must not fail the step: #{err}" unless status.success?
+end
+
 # A hosted macOS machine can lose communication with the server or go
 # unacquired, which fails a CI run that would pass on another machine (task
 # #4964). ci-retry.yml watches the CI workflow and scripts/ci/ci-retry.sh gives
