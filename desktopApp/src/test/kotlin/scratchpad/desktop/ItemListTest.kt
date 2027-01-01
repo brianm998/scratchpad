@@ -42,6 +42,15 @@ class FakeClipboard : ClipboardService {
         copiedFiles = files
     }
 
+    /** What an attachment's own "Copy" last put there; null when it never ran. */
+    var copiedAttachmentFiles: List<File>? = null
+    var copiedAttachmentPng: ByteArray? = null
+
+    override fun setFiles(files: List<File>, png: ByteArray?) {
+        copiedAttachmentFiles = files
+        copiedAttachmentPng = png
+    }
+
     override fun getText(): String? = copied
 }
 
