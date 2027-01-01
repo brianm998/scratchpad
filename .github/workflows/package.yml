@@ -43,6 +43,8 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Mark package start
+        run: echo "::release-step package start target=${{ matrix.target }}"
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with:
@@ -124,3 +126,11 @@ jobs:
           path: ${{ steps.package.outputs.installer }}
           archive: false
           if-no-files-found: error
+      - name: Mark package result
+        if: always()
+        run: |
+          if [[ "${{ job.status }}" == success ]]; then
+            echo "::release-step package done target=${{ matrix.target }}"
+          else
+            echo "::release-step package fail target=${{ matrix.target }}"
+          fi

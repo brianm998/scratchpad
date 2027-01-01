@@ -149,6 +149,46 @@ Dir.mktmpdir do |dir|
     unless error.include?('error:') && error.include?(changed)
 end
 
+# The secrets job's script must name every missing value before any build
+# starts, in the wording of the two signing scripts, and must never echo a value.
+secrets_script = 'scripts/ci/check-release-secrets.sh'
+secret_names = %w[MACOS_CERTIFICATE_P12 MACOS_CERTIFICATE_PASSWORD APPLE_ID APPLE_APP_PASSWORD]
+variable_names = %w[APPLE_TEAM_ID]
+all_names = secret_names + variable_names
+sentinel = lambda { |name| "sentinel-value-for-#{name}" }
+check_secrets = lambda do |overrides|
+  env = all_names.to_h { |name| [name, sentinel.call(name)] }.merge(overrides)
+  out, err, status = Open3.capture3(env, 'bash', secrets_script)
+  leaked = all_names.any? { |name| env.fetch(name).length > 8 && (out + err).include?(env.fetch(name)) }
+  raise 'check-release-secrets.sh echoed a value' if leaked
+  [status.success?, out, err]
+end
+
+ok, out, err = check_secrets.call({})
+raise 'Complete environment rejected' unless ok
+raise 'Complete environment printed something' unless out.empty? && err.empty?
+
+empty = all_names.to_h { |name| [name, ''] }
+ok, out, err = check_secrets.call(empty)
+raise 'Empty environment accepted' if ok
+raise 'Empty environment printed something' unless out.empty?
+secret_names.each do |name|
+  raise "Empty environment did not name #{name}" unless err.include?("Missing release secret #{name}\n")
+end
+variable_names.each do |name|
+  raise "Empty environment did not name #{name}" unless err.include?("Missing release variable #{name}\n")
+end
+raise 'Empty environment error is not only the missing names' \
+  unless err.lines.map(&:chomp).sort == (secret_names.map { |n| "Missing release secret #{n}" } +
+                                        variable_names.map { |n| "Missing release variable #{n}" }).sort
+
+all_names.each do |name|
+  ok, _out, err = check_secrets.call(name => '')
+  expected = secret_names.include?(name) ? "Missing release secret #{name}" : "Missing release variable #{name}"
+  raise "Single missing #{name} not reported" if ok || !err.include?(expected)
+  raise "Single missing #{name} reported more than itself" unless err.lines.map(&:chomp) == [expected]
+end
+
 # Exercise release validation and the actual publish step without a token or network.
 require 'digest'
 def validate(event, value, expected)
@@ -172,6 +212,7 @@ end
 release = YAML.load_file('.github/workflows/release.yml').fetch('jobs')
 publish = release.fetch('publish').fetch('steps').last.fetch('run')
 installers = %w[macos-arm64.dmg macos-x64.dmg windows-x64.msi linux-x64.deb].map { |s| "ScratchPad-1.0.0-#{s}" }
+sha = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2'
 Dir.mktmpdir do |dir|
   stub = <<~'SH'
     gh() {
@@ -184,23 +225,43 @@ Dir.mktmpdir do |dir|
     }
   SH
   run = lambda do |releases, command|
-    env = { 'TAG' => 'v1.0.0', 'RELEASES' => releases }
+    env = { 'TAG' => 'v1.0.0', 'RELEASES' => releases, 'SHA' => sha }
     File.write("#{dir}/calls", '')
     _, error, status = Open3.capture3(env, 'bash', '-eo', 'pipefail', '-c', stub + publish, chdir: dir)
     expected = command ? "#{command} #{installers.join(' ')} SHA256SUMS.txt\n" : ''
     raise "Unexpected release action: #{error}" unless status.success? == !!command && File.read("#{dir}/calls") == expected
   end
   installers.each { |name| File.write("#{dir}/#{name}", name) }
-  run.call('[]', 'release create v1.0.0 --draft --verify-tag --generate-notes')
+  # A reused tag must not latch onto a stale result: only a draft whose
+  # target_commitish is the built sha is refreshed; every other match refuses.
+  run.call('[]', "release create v1.0.0 --draft --verify-tag --generate-notes --target #{sha}")
   sums = installers.map { |name| "#{Digest::SHA256.hexdigest(name)}  #{name}\n" }.join
   raise 'Wrong checksums' unless File.read("#{dir}/SHA256SUMS.txt") == sums
-  run.call(%([{"tag_name":"v2.0.0","draft":false}]\n[{"tag_name":"v1.0.0","draft":true}]),
+  run.call(%([{"tag_name":"v2.0.0","draft":false}]\n[{"tag_name":"v1.0.0","draft":true,"target_commitish":"#{sha}"}]),
            'release upload v1.0.0 --clobber')
+  run.call(%([{"tag_name":"v1.0.0","draft":true,"target_commitish":"0000000000000000000000000000000000000000"}]), nil)
+  run.call('[{"tag_name":"v1.0.0","draft":true}]', nil)
   run.call('[{"tag_name":"v1.0.0","draft":false}]', nil)
   run.call('error', nil)
   File.delete("#{dir}/#{installers.last}")
   run.call('[]', nil)
 end
+
+# Every run of the workflow prints the same five step markers, so MASON can
+# follow a run: release.yml prints secrets, version and upload; the shared
+# test and package jobs print their own, CI runs included.
+{
+  '.github/workflows/release.yml' => %w[secrets version upload],
+  '.github/workflows/test.yml' => %w[test],
+  '.github/workflows/package.yml' => %w[package]
+}.each do |file, names|
+  text = File.read(file)
+  names.each do |name|
+    raise "#{file} must emit ::release-step #{name}" unless text.include?("::release-step #{name} ")
+  end
+end
+raise 'Release must print the upload skip marker' \
+  unless File.read('.github/workflows/release.yml').include?('::release-step upload skip ')
 
 # CI leaves the Apple silicon machines to releases, where MASON's Macs do not
 # run: both of its callers pass apple_silicon false, Release passes neither.

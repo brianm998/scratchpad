@@ -35,7 +35,14 @@ jobs:
       - name: Test
         env:
           JAVA_TOOL_OPTIONS: -Djava.awt.headless=true
-        run: ./gradlew test
+        run: |
+          echo "::release-step test start os=${{ matrix.os }}"
+          if ./gradlew test; then
+            echo "::release-step test done os=${{ matrix.os }}"
+          else
+            echo "::release-step test fail os=${{ matrix.os }}"
+            exit 1
+          fi
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7
