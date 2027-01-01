@@ -589,3 +589,127 @@ Dir.mktmpdir do |dir|
   expected = ['notarytool submit', 'notarytool log', 'notarytool submit', 'stapler staple', 'stapler validate']
   raise 'Wrong notarization sequence' unless File.readlines("#{dir}/calls").map(&:strip) == expected
 end
+
+# A hosted macOS machine can lose communication with the server or go
+# unacquired, which fails a CI run that would pass on another machine (task
+# #4964). ci-retry.yml watches the CI workflow and scripts/ci/ci-retry.sh gives
+# such a run one more attempt: a failure on main, on the run's first attempt,
+# with a macOS job failed. The fixtures run the script against a stubbed gh
+# that answers the jobs list from $JOBS and records the rerun call.
+retry_workflow = YAML.load_file('.github/workflows/ci-retry.yml')
+retry_on = retry_workflow[true].fetch('workflow_run')
+raise 'CI retry must watch the CI workflow' unless retry_on['workflows'] == ['CI']
+raise 'CI retry must watch completed runs' unless retry_on['types'] == ['completed']
+raise 'CI retry needs read access to contents and write access to actions' \
+  unless retry_workflow.dig('permissions', 'contents') == 'read' &&
+         retry_workflow.dig('permissions', 'actions') == 'write'
+retry_job = retry_workflow.fetch('jobs').fetch('retry')
+raise 'CI retry must only act on a failed run' \
+  unless retry_job['if'].to_s.include?("github.event.workflow_run.conclusion == 'failure'")
+retry_step = retry_job.fetch('steps').last
+raise 'CI retry must run the retry script' \
+  unless retry_step.fetch('run').include?('scripts/ci/ci-retry.sh')
+raise 'CI retry must pass the run through' \
+  unless retry_step.dig('env', 'RUN_ID') == '${{ github.event.workflow_run.id }}' &&
+         retry_step.dig('env', 'RUN_ATTEMPT') == '${{ github.event.workflow_run.run_attempt }}' &&
+         retry_step.dig('env', 'CONCLUSION') == '${{ github.event.workflow_run.conclusion }}' &&
+         retry_step.dig('env', 'HEAD_BRANCH') == '${{ github.event.workflow_run.head_branch }}'
+# The five ::release-step names belong to the release chain
+# (docs/decisions/4663): the retry marks with ::ci-retry instead.
+raise 'ci-retry.yml must not print a ::release-step marker' \
+  if File.read('.github/workflows/ci-retry.yml').include?('::release-step')
+retry_script = File.read('scripts/ci/ci-retry.sh')
+raise 'ci-retry.sh must not print a ::release-step marker' if retry_script.include?('::release-step')
+
+retry_stub = <<~'SH'
+  gh() {
+    case $1 in
+      api)
+        [[ $3 == */actions/runs/*/jobs ]] || return 1
+        [[ ${JOBS:-ok} != error ]] || return 1
+        echo "$JOBS"
+        ;;
+      run)
+        echo "$@" >> calls
+        [[ $2 == rerun && $4 == --failed ]] || return 1
+        [[ ${RERUN_FAIL:-} != 1 ]]
+        ;;
+      *) return 1 ;;
+    esac
+  }
+SH
+jobs_blip = JSON.generate('jobs' => [
+  { 'name' => 'test / test (ubuntu-latest)', 'conclusion' => 'success' },
+  { 'name' => 'test / test (windows-latest)', 'conclusion' => 'success' },
+  { 'name' => 'package / package (macos-x64)', 'conclusion' => 'failure' },
+  { 'name' => 'package / package (windows-x64)', 'conclusion' => 'success' },
+  { 'name' => 'package / package (linux-x64)', 'conclusion' => 'success' }
+])
+retry_script_path = File.expand_path('scripts/ci/ci-retry.sh')
+Dir.mktmpdir do |dir|
+  run_retry = lambda do |overrides|
+    env = { 'RUN_ID' => '123', 'RUN_ATTEMPT' => '1', 'CONCLUSION' => 'failure',
+            'HEAD_BRANCH' => 'main', 'GH_REPO' => 'owner/repo', 'JOBS' => jobs_blip }.merge(overrides)
+    File.write("#{dir}/calls", '')
+    out, error, status = Open3.capture3(env, 'bash', '-eo', 'pipefail', '-c',
+                                        "#{retry_stub}source '#{retry_script_path}'", chdir: dir)
+    [status, out, error, File.read("#{dir}/calls")]
+  end
+
+  # The blip itself: a failed macOS job on main, first attempt. The rerun
+  # covers the failed jobs alone, and the run prints start and done.
+  status, out, error, calls = run_retry.call({})
+  raise "Retry failed: #{error}" unless status.success?
+  raise 'Retry must not print a skip' if out.include?('::ci-retry skip')
+  raise 'Wrong start marker' unless out.include?("::ci-retry start run=123 macos_jobs=1\n")
+  raise 'Wrong done marker' unless out.include?("::ci-retry done run=123\n")
+  raise 'Wrong rerun call' unless calls == "run rerun 123 --failed\n"
+
+  # Every way out prints its reason and reruns nothing: a run that did not
+  # fail, a branch that is not main, an attempt that is not the first, and a
+  # failure with no macOS job in it — a failed job of another kind, or macOS
+  # jobs that did not fail.
+  [
+    [{ 'CONCLUSION' => 'success' }, 'conclusion-success'],
+    [{ 'CONCLUSION' => 'cancelled' }, 'conclusion-cancelled'],
+    [{ 'HEAD_BRANCH' => 't4964' }, 'branch-t4964'],
+    [{ 'RUN_ATTEMPT' => '2' }, 'attempt-2'],
+    [{ 'JOBS' => JSON.generate('jobs' => [{ 'name' => 'test / test (windows-latest)', 'conclusion' => 'failure' }]) },
+     'no-failed-macos-job'],
+    [{ 'JOBS' => JSON.generate('jobs' => [
+       { 'name' => 'package / package (macos-x64)', 'conclusion' => 'success' },
+       { 'name' => 'package / package (macos-arm64)', 'conclusion' => 'skipped' }]) },
+     'no-failed-macos-job']
+  ].each do |overrides, reason|
+    status, out, error, calls = run_retry.call(overrides)
+    raise "A #{reason} skip must exit 0: #{error}" unless status.success?
+    raise "A #{reason} skip must rerun nothing: #{calls}" unless calls.empty?
+    raise "A #{reason} skip must mark the reason: #{out}" \
+      unless out.include?("::ci-retry skip run=123 reason=#{reason}\n")
+    raise "A #{reason} skip must not retry" \
+      if out.include?('::ci-retry start') || out.include?('::ci-retry done')
+  end
+
+  # Two failed macOS jobs: both are counted, and the rerun still covers the
+  # failed jobs of the run alone.
+  status, out, error, calls = run_retry.call(
+    'JOBS' => JSON.generate('jobs' => [
+      { 'name' => 'package / package (macos-x64)', 'conclusion' => 'failure' },
+      { 'name' => 'package / package (macos-arm64)', 'conclusion' => 'failure' }]))
+  raise "Two failed macOS jobs must retry: #{error}" unless status.success?
+  raise 'Wrong job count' unless out.include?("::ci-retry start run=123 macos_jobs=2\n")
+  raise 'Wrong rerun call' unless calls == "run rerun 123 --failed\n"
+
+  # A refused rerun fails the retry run itself, after the start marker.
+  status, out, _error, calls = run_retry.call('RERUN_FAIL' => '1')
+  raise 'A refused rerun must exit 1' if status.success?
+  raise 'A refused rerun must mark the failure' \
+    unless out.include?("::ci-retry fail run=123 stage=rerun\n")
+  raise 'A refused rerun must still have asked' unless calls == "run rerun 123 --failed\n"
+
+  # A failed jobs lookup stops the retry before any rerun.
+  status, out, _error, calls = run_retry.call('JOBS' => 'error')
+  raise 'A failed lookup must exit 1' if status.success?
+  raise 'A failed lookup must rerun nothing' unless calls.empty?
+  raise 'A failed lookup must not print done' if out.include?('::ci-retry done')
+end

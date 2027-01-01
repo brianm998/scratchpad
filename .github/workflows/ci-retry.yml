@@ -1,0 +1,41 @@
+name: CI retry
+
+# A hosted macOS machine can lose communication with the server or go
+# unacquired, which fails a CI run that would pass on another machine (task
+# #4964). This workflow gives such a run one more attempt: when a CI run on
+# main completes as a failure, scripts/ci/ci-retry.sh reruns its failed jobs
+# once, and only when a macOS job failed. The retry watches the CI workflow
+# alone: a release blip is rerun by hand or by MASON's watch, and a release
+# rerun touches the draft and its assets (docs/decisions/4663).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: ci-retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: Retry a failed macOS job once
+    # Only a failed run earns the job; the script holds the rest of the
+    # decision (main, first attempt, a failed macOS job) so the fixtures can
+    # run it. The conclusion is a string, so the comparison is unambiguous.
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Decide and rerun
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: bash scripts/ci/ci-retry.sh
