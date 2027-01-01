@@ -73,26 +73,26 @@ attachments) instead of the platform default.
 ## Releasing
 
 MASON owns the release train (`.mason/release.toml`): it cuts the build, pushes the
-tag, watches the run and owns the draft GitHub release and its notes. The `Release`
-workflow (`.github/workflows/release.yml`) runs the tests, builds the four
-installers (`package.yml`) and attaches them to the draft; it never writes the
-draft's notes, and nothing in it makes a build public — publication stays with
-the owner.
+tag, dispatches the workflow on it, watches the run and owns the draft GitHub
+release and its notes. The `Release` workflow (`.github/workflows/release.yml`)
+runs only on a dispatch — MASON's dispatch on the tag it cut, or a hand-run dry
+run on a branch. It runs the tests, builds the four installers (`package.yml`)
+and attaches them to the draft; it never writes the draft's notes, and nothing
+in it makes a build public — publication stays with the owner.
 
 1. **Dry run.** On GitHub, open Actions → Release → **Run workflow**, pick the branch
    and enter a version such as `1.2.3`, with an optional build number such as `4`.
-   `dry_run` defaults to true, so a manual run never uploads. It tests and packages
-   the installers but creates no release; the installers are attached to the run as
-   artifacts.
-2. **Tag.** MASON pushes an annotated `vX.Y.Z-B` tag on a commit that is on `main`;
-   a hand-pushed tag of the same form works the same way:
-
-   ```sh
-   git tag -a v1.2.3-1 <commit>
-   git push origin v1.2.3-1
-   ```
-
-   The workflow fails if the tagged commit is not on `main`.
+   `dry_run` defaults to true, so a run on a branch tests and packages the
+   installers but creates no release; the installers are attached to the run as
+   artifacts. Only a dispatch on a tag with `dry_run` turned off reaches the
+   publish step.
+2. **Tag and dispatch.** MASON pushes an annotated `vX.Y.Z-B` tag on a commit
+   that is on `main`, then dispatches the workflow on that tag with the `version`
+   and `build` inputs and `dry_run` off. A hand-pushed tag starts nothing: by
+   hand it is Actions → Release → **Run workflow**, pick the tag, enter the same
+   version and build and turn `dry_run` off. The run fails if the tagged commit
+   is not on `main`, or if the tag does not match the `version` and `build`
+   inputs.
 3. **Wait** for the Release workflow to finish (Actions tab). MASON watches the
    run, confirms the five files below are on the draft and writes its notes.
 4. **Check the draft.** Under Releases, open the draft for the tag. It should list
@@ -112,11 +112,12 @@ the build suffix. The dry run takes the same version in its `version` input, wit
 the `v`, plus the build in its optional `build` input.
 
 If a run fails, read its log, fix the cause on `main` (or re-run the failed jobs if it
-was a flake). While the release is still a draft, re-running the workflow for the
-same tag refreshes the draft's files. If the tag itself is wrong or the fix needs a
-new commit, delete the tag (`git push origin :refs/tags/v1.2.3-1` and `git tag -d
-v1.2.3-1`) and the draft, then tag again — or simply tag the next build number. The
-workflow never modifies a published release; to fix one, publish a new version.
+was a flake). While the release is still a draft, re-running the dispatch on the same
+tag with `dry_run` off refreshes the draft's files. If the tag itself is wrong or the
+fix needs a new commit, the tag cannot move: delete it (`git push origin
+:refs/tags/v1.2.3-1` and `git tag -d v1.2.3-1`) and the draft, then have MASON cut a
+new tag — or simply release the next build number. The workflow never modifies a
+published release; to fix one, publish a new version.
 
 ## Data location
 

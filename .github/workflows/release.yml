@@ -1,16 +1,19 @@
 name: Release
 
 on:
-  push:
-    tags: ['v*']
+  # The only trigger (docs/decisions/4752-release-dispatch-only-trigger.md):
+  # MASON pushes the v{version}-{build} tag it cut, then dispatches this
+  # workflow on that tag with the version, the build and dry_run=false. A dry
+  # run is dispatched on a branch with dry_run left at its true default. A
+  # pushed tag starts nothing.
   workflow_dispatch:
     inputs:
       version:
-        description: Installer version for a dry run (X.Y.Z)
+        description: Installer version (X.Y.Z)
         required: true
         type: string
       build:
-        description: Build number for a dry run (positive integer, optional)
+        description: Build number (positive integer, optional)
         required: false
         type: string
       dry_run:
@@ -57,8 +60,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # A dispatch on a tag: the tagged commit must be on main. A dispatch on a
+      # branch (a dry run) has ref_type branch and skips this step.
       - name: Require tagged commit on main
-        if: github.event_name == 'push'
+        if: github.ref_type == 'tag'
         run: |
           git merge-base --is-ancestor HEAD refs/remotes/origin/main || {
             echo 'The tagged commit must be on main.' >&2
@@ -68,17 +73,30 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           BUILD: ${{ inputs.build }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           echo "::release-step version start sha=$GITHUB_SHA"
           if ! parsed=$(bash scripts/release-version.sh); then
             echo '::release-step version fail'
             exit 1
           fi
-          # Line one is the version, line two the build number when the tag or
-          # the dispatch input carries one; a version-only tag leaves it empty.
-          mapfile -t parts <<< "$parsed"
-          version=${parts[0]:-}
-          build=${parts[1]:-}
+          # Line one is the version, line two the build number when the dispatch
+          # input carries one; a version-only input leaves it empty.
+          version=${parsed%%$'\n'*}
+          build=
+          if [[ $parsed == *$'\n'* ]]; then build=${parsed#*$'\n'}; fi
+          # On a tag ref the tag itself must be the one built from the inputs,
+          # so a tag cannot get installers of another version.
+          if [[ ${REF_TYPE:-} == tag ]]; then
+            expected_tag=v$version
+            [[ -z $build ]] || expected_tag=$expected_tag-$build
+            if [[ ${REF_NAME:-} != "$expected_tag" ]]; then
+              echo "The tag $REF_NAME is not the one the version and build inputs build ($expected_tag)." >&2
+              echo '::release-step version fail'
+              exit 1
+            fi
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "::release-step version done version=$version build=$build sha=$GITHUB_SHA"
@@ -108,8 +126,10 @@ jobs:
       group: release-${{ github.ref }}
       cancel-in-progress: false
     steps:
-      # The explicit stop: a dispatch, a non-tag ref and a dry run all set
-      # run=false, so nothing below them can create or upload a release.
+      # The explicit stop: only MASON's dispatch on the tag it cut, with the
+      # dry-run input exactly false, sets run=true. A branch dispatch, a dry
+      # run and anything else set run=false, so nothing below them can create
+      # or upload a release.
       - name: Gate
         id: gate
         env:
