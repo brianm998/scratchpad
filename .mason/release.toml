@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: MIT
+# ScratchPad's release train: the desktop app, the one product this repository ships.
+# The `Release` workflow (.github/workflows/release.yml) runs on a `v*` tag push or a
+# manual dispatch (its lines 3-11) and ends in a draft GitHub release (its lines 89-90);
+# this file tells MASON the tag pattern, the version and build sources, the expected
+# assets and the notes style. Format: MASON's docs/releases.md, "Release configuration";
+# every key here is one its parser (crates/releases/src/config.rs) accepts, and unknown
+# keys are refused by name.
+schema = 1
+
+[[train]]
+name = "desktop"
+# Two builds of one version never share a tag (owner's choice, 2026-12-31).
+tag = "v{version}-{build}"
+annotated = true
+# No bump commit and no file rewrite: the tag carries the version and the build number.
+branch_model = "tag-only"
+provider = "github-actions"
+# Everything except MASON's own files, the docs and the two Gradle test roots counts as a
+# release change, so a docs-only landing is not one.
+scope = { paths = ["**"], exclude = [".mason/**", "docs/**", "desktopApp/src/test/**", "shared/src/jvmTest/**"] }
+# The only destination: there is no store and no auto-updater, and the workflow signs and
+# notarizes the macOS installers itself (package.yml, `sign: true`), so MASON uploads
+# nothing else anywhere.
+destinations = [{ kind = "github-draft" }]
+
+# The tag is the only version source: nothing is read and nothing is rewritten.
+# gradle.properties:4 (scratchpad.version=1.0.0) stays the local default only; a release
+# passes the version to Gradle with -Pscratchpad.version
+# (.github/workflows/package.yml:71, consumed at desktopApp/build.gradle.kts:50).
+[train.version]
+scheme = "semver"
+
+# The build number lives in the tag alone: one counter for the train, monotonically
+# increasing and never reset. Nothing in the project or in any store has used a build
+# number yet, so numbering starts at 1 (`floor` is the number to start above). No file
+# carries a build number, so the parser's required `files`-or-`input` choice
+# (config.rs:816-848) is answered with an input name, as MASON's own train answers it;
+# the counter is read from the tags, MASON's records and the floor.
+[train.build]
+input = "build"
+floor = 0
+
+# The `Release` workflow is this train's provider workflow. It declares a `version`
+# dispatch input (release.yml:7-11) and no `build` and no `dry_run` input; `dry_run` is
+# named here so MASON knows which input would carry the flag, and a dispatched run creates
+# no tag and no release anyway, because `publish` is push-only (release.yml:57).
+[train.github]
+workflows = [{ file = ".github/workflows/release.yml", required = true }]
+version = "version"
+dry_run = "dry_run"
+
+# What the workflow attaches to the draft (release.yml:78-80), the installer names from
+# docs/decisions/4373-installer-names.md:6-9 and the targets package.yml's matrix builds.
+[train.assets]
+patterns = [
+  "ScratchPad-{version}-macos-arm64.dmg",
+  "ScratchPad-{version}-macos-x64.dmg",
+  "ScratchPad-{version}-windows-x64.msi",
+  "ScratchPad-{version}-linux-x64.deb",
+  "SHA256SUMS.txt",
+]
+
+# The notes are written by MASON, not by the workflow, which only uploads the files; the
+# style is the documented default.
+[train.notes]
+style = "changelog"
