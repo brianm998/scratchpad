@@ -74,3 +74,8 @@ the fix is task #4909. Until it lands, MASON-driven builds die at `check` and
 the manual flow the README documents (`vX.Y.Z` tags) keeps working; those
 manual tags do not match the train's pattern, so MASON does not read them as
 builds of the train.
+
+**Resolved by task #4909.** `scripts/release-version.sh` now accepts a
+`vX.Y.Z-B` tag and prints the build number on a second line, so a train tag
+pushes cleanly; see
+`docs/decisions/4671-release-tag-build-suffix.md`.

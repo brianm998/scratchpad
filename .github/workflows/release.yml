@@ -9,6 +9,15 @@ on:
         description: Installer version for a dry run (X.Y.Z)
         required: true
         type: string
+      build:
+        description: Build number for a dry run (positive integer, optional)
+        required: false
+        type: string
+      dry_run:
+        description: Test and package without creating a release
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -40,6 +49,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.validate.outputs.version }}
+      build: ${{ steps.validate.outputs.build }}
+      dry_run: ${{ inputs.dry_run }}
       sha: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v7
@@ -56,14 +67,21 @@ jobs:
       - id: validate
         env:
           VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.build }}
         run: |
           echo "::release-step version start sha=$GITHUB_SHA"
-          if ! version=$(bash scripts/release-version.sh); then
+          if ! parsed=$(bash scripts/release-version.sh); then
             echo '::release-step version fail'
             exit 1
           fi
+          # Line one is the version, line two the build number when the tag or
+          # the dispatch input carries one; a version-only tag leaves it empty.
+          mapfile -t parts <<< "$parsed"
+          version=${parts[0]:-}
+          build=${parts[1]:-}
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "::release-step version done version=$version sha=$GITHUB_SHA"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "::release-step version done version=$version build=$build sha=$GITHUB_SHA"
 
   test:
     needs: check
@@ -113,9 +131,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.check.outputs.version }}
           SHA: ${{ github.sha }}
         run: |
-          installers=( "ScratchPad-${TAG#v}-"{macos-arm64.dmg,macos-x64.dmg,windows-x64.msi,linux-x64.deb} )
+          # The installer names carry the version alone (tag v1.2.3-4 builds
+          # ScratchPad-1.2.3-*), so the names never take the tag's build suffix.
+          installers=( "ScratchPad-${VERSION:?}-"{macos-arm64.dmg,macos-x64.dmg,windows-x64.msi,linux-x64.deb} )
           sha256sum "${installers[@]}" > SHA256SUMS.txt
           files=( "${installers[@]}" SHA256SUMS.txt )
 
