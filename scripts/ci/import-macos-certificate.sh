@@ -16,6 +16,14 @@ printf '%s' "$MACOS_CERTIFICATE_P12" | base64 -D > "$p12"
 security import "$p12" -f pkcs12 -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
 
+# codesign does not search a --keychain file to resolve the signing identity's
+# certificate chain unless it is also on the user's keychain search list
+# (man codesign). Prepend the new keychain, keeping the existing entries; the
+# default keychain stays untouched. The unquoted expansion is deliberate: one
+# word per keychain path.
+existing=$(security list-keychains -d user | tr -d '"' | xargs)
+security list-keychains -d user -s "$keychain" $existing
+
 # Compose and jpackage add the Developer ID Application prefix themselves.
 identity=$(security find-identity -v -p codesigning "$keychain" |
   awk -F'"' -v team="$APPLE_TEAM_ID" '$2 ~ /^Developer ID Application: / && index($2, "(" team ")") {

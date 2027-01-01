@@ -79,6 +79,23 @@ jobs:
           installer="ScratchPad-${VERSION:?}-$TARGET.$FORMAT"
           mv desktopApp/build/compose/binaries/main/"$FORMAT"/*."$FORMAT" "$installer"
           echo "installer=$installer" >> "$GITHUB_OUTPUT"
+      # Compose hides codesign's own error output in its log files; when the
+      # packaging step fails on macOS, print those logs so the signing failure
+      # is visible. The step exits 0 without them and cannot mask the original
+      # failure, which keeps the job red.
+      - name: Print codesign logs
+        if: failure() && runner.os == 'macOS' && steps.package.outcome == 'failure'
+        run: |
+          logs=$(find desktopApp/build/compose/logs -type f -name 'codesign-*' 2>/dev/null | sort || true)
+          if [[ -z "$logs" ]]; then
+            echo 'No codesign logs under desktopApp/build/compose/logs'
+            exit 0
+          fi
+          while IFS= read -r log; do
+            echo "::group::$log"
+            cat "$log"
+            echo "::endgroup::"
+          done <<< "$logs"
       - name: Sign disk image
         if: runner.os == 'macOS' && inputs.sign
         env:
