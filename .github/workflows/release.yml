@@ -126,6 +126,15 @@ jobs:
       group: release-${{ github.ref }}
       cancel-in-progress: false
     steps:
+      # The gate below runs a file of the repository, and the job has no other
+      # source for it: without this checkout the workspace is empty and every
+      # run failed at the gate with exit 127 (run 53210874516). The checkout
+      # comes first of all, before the artifact download: it cleans the
+      # workspace and would delete the installers the download step brings in.
+      # Nothing in the job pushes, so it keeps no credentials.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       # The explicit stop: only MASON's dispatch on the tag it cut, with the
       # dry-run input exactly false, sets run=true. A branch dispatch, a dry
       # run and anything else set run=false, so nothing below them can create
