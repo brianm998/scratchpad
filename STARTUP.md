@@ -158,9 +158,11 @@ mark done.
   `# <title>`, blank line, body, then — if there are attachments — a blank
   line and `Attachments:` followed by `- <file name>` per attachment; an
   attachment that is not the one image on the clipboard is listed with its
-  full path, `- <file name> (<full path>)` (4685). The icon turns into a
-  check mark with "Copied" for ~1.5 s, and a copy that left images behind
-  shows "Copied with 1 of 2 images. The text has the path of the other."
+  full path, `- <file name> (<full path>)` (4685). With two or more
+  attachments and at least one image, the stored files are offered too, as a
+  file list in attachment order, after the text, image and PNG flavors (4692);
+  a stored file that is gone is left out. The icon turns into a check mark
+  with "Copied" for ~1.5 s.
 - *Complete* (check-circle icon): sets status to `done`; the item leaves the
   list unless `done` is selected in the filter. In edit view, an "Undo"
   snackbar appears for a few seconds.
@@ -273,8 +275,10 @@ still work as app shortcuts in native mode and outside a text field).
   platforms; native macOS share menu later. No SMS/social on desktop.
 - **What Copy puts on the clipboard** → Title as a Markdown heading, blank
   line, body, then a list of attachment file names, each with its full path
-  unless it is the image on the clipboard (4685, replacing part of 3082).
-  Button shows a check mark and "Copied" for ~1.5 s.
+  unless it is the image on the clipboard (4685). An item with two or more
+  attachments, at least one an image, also offers every stored file as a file
+  list (4692, replacing part of 3082). Button shows a check mark and
+  "Copied" for ~1.5 s.
 - **Body formatting** → Plain text (Markdown typed by hand), no rendering.
 - **Multiple projects selected** → Items grouped by project; within a
   group, sorted by priority then last edited. Filters in the top bar:

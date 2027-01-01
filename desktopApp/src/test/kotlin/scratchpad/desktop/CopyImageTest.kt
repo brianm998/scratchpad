@@ -62,11 +62,14 @@ class CopyImageTest {
         val img = ImageIO.read(assertNotNull(f.clipboard.copiedPng).inputStream())
         assertEquals(4, img.width)
         assertEquals(3, img.height)
-        assertNull(f.state.copyNotice.message.value)
+        assertEquals(emptyList(), f.clipboard.copiedFiles)
         f.scope.cancel()
     }
 
-    @Test fun secondImageIsListedWithItsPath() {
+    /** The stored file of the attachment [name], as an absolute path. */
+    private fun storedFiles(f: Fixture, vararg names: String): List<File> = names.map { storedPath(f, it).let(::File) }
+
+    @Test fun twoImagesOfferTheTextTheImageAndBothFiles() {
         val f = Fixture()
         f.attach("a.png", ::png)
         f.attach("b.png", ::png)
@@ -78,21 +81,44 @@ class CopyImageTest {
         )
         // The first image is still on the clipboard as an image.
         assertNotNull(f.clipboard.copiedPng)
-        assertEquals("Copied with 1 of 2 images. The text has the path of the other.", f.state.copyNotice.message.value)
+        // Both stored files go as a file list, in attachment order, under their stored names.
+        assertEquals(storedFiles(f, "a.png", "b.png").map { it.name }, f.clipboard.copiedFiles.map { it.name })
+        assertEquals(storedFiles(f, "a.png", "b.png"), f.clipboard.copiedFiles)
         f.scope.cancel()
     }
 
-    @Test fun noImageCopiesTextOnly() {
+    @Test fun imageAndVideoOfferBothFiles() {
+        val f = Fixture()
+        f.attach("a.png", ::png)
+        f.attach("b.mp4") { it.writeText("not really a video") }
+        f.state.copyItem(f.item.id)
+        assertEquals(storedFiles(f, "a.png", "b.mp4"), f.clipboard.copiedFiles)
+        assertEquals("# Title\n\nBody\n\nAttachments:\n- a.png\n- b.mp4 (${storedPath(f, "b.mp4")})\n\n" +
+            scratchpad.shared.settings.SettingsRepository.DEFAULT_TRAILING_COMMENT, f.clipboard.copied)
+        f.scope.cancel()
+    }
+
+    @Test fun oneAttachmentOffersNoFileList() {
+        val f = Fixture()
+        f.attach("a.png", ::png)
+        f.state.copyItem(f.item.id)
+        assertEquals(emptyList(), f.clipboard.copiedFiles)
+        assertNotNull(f.clipboard.copiedPng)
+        f.scope.cancel()
+    }
+
+    @Test fun severalNonImageAttachmentsOfferNoFileList() {
         val f = Fixture()
         f.attach("a.txt") { it.writeText("x") }
+        f.attach("b.pdf") { it.writeText("%PDF-1.4") }
         f.state.copyItem(f.item.id)
         assertEquals(
-            "# Title\n\nBody\n\nAttachments:\n- a.txt (${storedPath(f, "a.txt")})\n\n" +
+            "# Title\n\nBody\n\nAttachments:\n- a.txt (${storedPath(f, "a.txt")})\n- b.pdf (${storedPath(f, "b.pdf")})\n\n" +
                 scratchpad.shared.settings.SettingsRepository.DEFAULT_TRAILING_COMMENT,
             f.clipboard.copied,
         )
         assertNull(f.clipboard.copiedPng)
-        assertNull(f.state.copyNotice.message.value)
+        assertEquals(emptyList(), f.clipboard.copiedFiles)
         f.scope.cancel()
     }
 
@@ -106,7 +132,26 @@ class CopyImageTest {
             f.clipboard.copied,
         )
         assertNull(f.clipboard.copiedPng)
-        assertEquals("Copied with 0 of 1 images. The text has the path of the other.", f.state.copyNotice.message.value)
+        f.scope.cancel()
+    }
+
+    @Test fun undecodableImageAmongSeveralStillOffersTheFiles() {
+        val f = Fixture()
+        f.attach("a.png") { it.writeText("not an image") }
+        f.attach("b.png", ::png)
+        f.state.copyItem(f.item.id)
+        assertNull(f.clipboard.copiedPng)
+        assertEquals(storedFiles(f, "a.png", "b.png"), f.clipboard.copiedFiles)
+        f.scope.cancel()
+    }
+
+    @Test fun missingStoredFileIsLeftOut() {
+        val f = Fixture()
+        f.attach("a.png", ::png)
+        f.attach("b.png", ::png)
+        f.store.fileFor(f.store.listForItem(f.item.id).first { it.originalName == "b.png" }).delete()
+        f.state.copyItem(f.item.id)
+        assertEquals(storedFiles(f, "a.png"), f.clipboard.copiedFiles)
         f.scope.cancel()
     }
 }

@@ -20,6 +20,7 @@ import scratchpad.shared.model.Priority
 import scratchpad.shared.repo.ItemRepository
 import scratchpad.shared.repo.ProjectRepository
 import scratchpad.shared.repo.StatusRepository
+import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -29,12 +30,16 @@ class FakeClipboard : ClipboardService {
     var copied: String? = null
     override fun setText(text: String) {
         copied = text
+        copiedPng = null
+        copiedFiles = emptyList()
     }
 
     var copiedPng: ByteArray? = null
-    override fun setItem(text: String, png: ByteArray?) {
+    var copiedFiles: List<File> = emptyList()
+    override fun setItem(text: String, png: ByteArray?, files: List<File>) {
         copied = text
         copiedPng = png
+        copiedFiles = files
     }
 
     override fun getText(): String? = copied

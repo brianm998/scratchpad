@@ -68,6 +68,28 @@ class CopyFormatterTest {
     }
 
     @Test
+    fun filesOfferedOnlyWithSeveralAttachmentsAndAnImage() {
+        assertEquals(emptyList(), CopyFormatter.files(emptyList()))
+        // One attachment: the old behaviour, the image alone.
+        assertEquals(emptyList(), CopyFormatter.files(listOf(att(1, "a.png", "image/png"))))
+        assertEquals(emptyList(), CopyFormatter.files(listOf(att(1, "a.pdf", "application/pdf"))))
+        // Several attachments, no image among them: nothing extra either.
+        val noImage = listOf(att(1, "a.pdf", "application/pdf"), att(2, "b.txt", "text/plain"))
+        assertEquals(emptyList(), CopyFormatter.files(noImage))
+        // Two or more attachments with an image: every one, in list order.
+        val two = listOf(att(1, "a.png", "image/png"), att(2, "b.png", "image/png"))
+        assertEquals(two, CopyFormatter.files(two))
+        val mixed = listOf(att(1, "a.mp4", "video/mp4"), att(2, "b.png", "image/png"), att(3, "c.pdf", "application/pdf"))
+        assertEquals(mixed, CopyFormatter.files(mixed))
+    }
+
+    @Test
+    fun filesDoNotDependOnTheOrderOfTheImage() {
+        val l = listOf(att(1, "a.pdf", "application/pdf"), att(2, "b.png", "image/png"))
+        assertEquals(l, CopyFormatter.files(l))
+    }
+
+    @Test
     fun copyTextKeepsClipboardImageByNameAndOthersGetPath() {
         val l = listOf(att(1, "a.png", "image/png"), att(2, "b.png", "image/png"))
         assertEquals(

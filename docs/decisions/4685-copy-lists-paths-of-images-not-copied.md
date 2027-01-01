@@ -24,6 +24,10 @@ task it was for stopped.
 - The text is built after `encodePng`, so an image Java cannot decode (HEIC,
   SVG) is listed with its path like any attachment that stayed off the
   clipboard; a non-image attachment always is.
-- After a copy that left images behind, the app shows "Copied with 1 of 2
+- After a copy that left images behind, the app showed "Copied with 1 of 2
   images. The text has the path of the other." (`CopyNotice`, shown in the
-  `App` snackbar); a copy with no image left behind shows nothing.
+  `App` snackbar); a copy with no image left behind showed nothing. This part
+  is superseded by
+  [4692](4692-copy-offers-every-attachment-as-a-file.md): every attachment goes
+  on the clipboard as a file, so nothing is left behind and the notice, with
+  `CopyNotice`, is gone.
