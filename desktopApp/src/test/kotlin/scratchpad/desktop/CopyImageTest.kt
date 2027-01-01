@@ -48,6 +48,12 @@ class CopyImageTest {
             scratchpad.shared.settings.SettingsRepository.DEFAULT_TRAILING_COMMENT,
         )
 
+    /** The stored file of the attachment [name] of the fixture's item, as an absolute path. */
+    private fun storedPath(f: Fixture, name: String): String {
+        val a = f.store.listForItem(f.item.id).first { it.originalName == name }
+        return f.store.fileFor(a).absolutePath
+    }
+
     @Test fun oneImageCopiesPngAndText() {
         val f = Fixture()
         f.attach("a.png", ::png)
@@ -56,6 +62,23 @@ class CopyImageTest {
         val img = ImageIO.read(assertNotNull(f.clipboard.copiedPng).inputStream())
         assertEquals(4, img.width)
         assertEquals(3, img.height)
+        assertNull(f.state.copyNotice.message.value)
+        f.scope.cancel()
+    }
+
+    @Test fun secondImageIsListedWithItsPath() {
+        val f = Fixture()
+        f.attach("a.png", ::png)
+        f.attach("b.png", ::png)
+        f.state.copyItem(f.item.id)
+        assertEquals(
+            "# Title\n\nBody\n\nAttachments:\n- a.png\n- b.png (${storedPath(f, "b.png")})\n\n" +
+                scratchpad.shared.settings.SettingsRepository.DEFAULT_TRAILING_COMMENT,
+            f.clipboard.copied,
+        )
+        // The first image is still on the clipboard as an image.
+        assertNotNull(f.clipboard.copiedPng)
+        assertEquals("Copied with 1 of 2 images. The text has the path of the other.", f.state.copyNotice.message.value)
         f.scope.cancel()
     }
 
@@ -63,8 +86,13 @@ class CopyImageTest {
         val f = Fixture()
         f.attach("a.txt") { it.writeText("x") }
         f.state.copyItem(f.item.id)
-        assertEquals(expectedText(f), f.clipboard.copied)
+        assertEquals(
+            "# Title\n\nBody\n\nAttachments:\n- a.txt (${storedPath(f, "a.txt")})\n\n" +
+                scratchpad.shared.settings.SettingsRepository.DEFAULT_TRAILING_COMMENT,
+            f.clipboard.copied,
+        )
         assertNull(f.clipboard.copiedPng)
+        assertNull(f.state.copyNotice.message.value)
         f.scope.cancel()
     }
 
@@ -72,8 +100,13 @@ class CopyImageTest {
         val f = Fixture()
         f.attach("a.png") { it.writeText("not an image") }
         f.state.copyItem(f.item.id)
-        assertEquals(expectedText(f), f.clipboard.copied)
+        assertEquals(
+            "# Title\n\nBody\n\nAttachments:\n- a.png (${storedPath(f, "a.png")})\n\n" +
+                scratchpad.shared.settings.SettingsRepository.DEFAULT_TRAILING_COMMENT,
+            f.clipboard.copied,
+        )
         assertNull(f.clipboard.copiedPng)
+        assertEquals("Copied with 0 of 1 images. The text has the path of the other.", f.state.copyNotice.message.value)
         f.scope.cancel()
     }
 }
