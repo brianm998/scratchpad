@@ -190,26 +190,51 @@ all_names.each do |name|
 end
 
 # Exercise release validation and the actual publish step without a token or network.
+# A tag or a dispatch may carry a build number after the version; the script
+# then prints two lines, the version and the build, and one line only without.
 require 'digest'
-def validate(event, value, expected)
+def validate(event, value, expected, build = nil)
   env = { 'GITHUB_EVENT_NAME' => event, 'GITHUB_REF_NAME' => value, 'VERSION' => value }
+  env['BUILD'] = build if build
   output, error, status = Open3.capture3(env, 'bash', 'scripts/release-version.sh')
   if expected
-    raise "Wrong version for #{value}" unless status.success? && output.chomp == expected
+    lines = output.lines.map(&:chomp)
+    raise "Wrong version for #{value}" unless status.success? && lines == [expected, build].compact
   else
-    raise "Expected version error for #{value}" if status.success? || !error.include?('vX.Y.Z')
+    raise "Expected version error for #{value}" \
+      unless !status.success? && error.include?('vX.Y.Z') && error.include?(value)
   end
 end
 
 validate('workflow_dispatch', '1.0.0', '1.0.0')
+validate('workflow_dispatch', '1.0.0', '1.0.0', '7')
 validate('workflow_dispatch', 'v1.0.0', nil)
+validate('workflow_dispatch', '1.2.3', nil, '0')
 validate('push', 'v1.0.0', '1.0.0')
 validate('push', 'v255.255.65535', '255.255.65535')
-%w[v1.0 v0.9.0 v1.0.0-rc1 v256.0.0 v1.256.0 v1.0.65536 v1.00.0 1.0.0 v1.0.18446744073709551616].each do |tag|
+validate('push', 'v1.2.3-4', '1.2.3', '4')
+validate('push', 'v1.0.0-2', '1.0.0', '2')
+validate('push', 'v255.255.65535-9', '255.255.65535', '9')
+%w[v1.0 v0.9.0 v1.0.0-rc1 v256.0.0 v1.256.0 v1.0.65536 v1.00.0 1.0.0 v1.0.18446744073709551616
+   v1.2.3-0 v1.2.3-04 v01.2.3-4 v256.1.2-4 v1.2.65536-4 v1.2.3- v1.2.3-4-5].each do |tag|
   validate('push', tag, nil)
 end
 
+# The dispatch inputs and the check job's outputs are what the sibling release
+# tasks read: version, build and the dry-run flag.
 release = YAML.load_file('.github/workflows/release.yml').fetch('jobs')
+inputs = YAML.load_file('.github/workflows/release.yml')[true].fetch('workflow_dispatch').fetch('inputs')
+raise 'Version input must stay required' unless inputs.dig('version', 'type') == 'string' && inputs['version']['required'] == true
+raise 'Build input must be an optional string' \
+  unless inputs.dig('build', 'type') == 'string' && !inputs.dig('build', 'required')
+raise 'Dry-run input must default to true' \
+  unless inputs.dig('dry_run', 'type') == 'boolean' && inputs.dig('dry_run', 'default') == true
+check_outputs = release.dig('check', 'outputs')
+raise 'check must pass the version through' unless check_outputs['version'] == '${{ steps.validate.outputs.version }}'
+raise 'check must pass the build through' unless check_outputs['build'] == '${{ steps.validate.outputs.build }}'
+gate = release.fetch('publish').fetch('steps').first.fetch('run')
+raise 'Publish must stay push-only' unless gate.include?('github.event_name') && gate.include?('push')
+
 publish = release.fetch('publish').fetch('steps').last.fetch('run')
 installers = %w[macos-arm64.dmg macos-x64.dmg windows-x64.msi linux-x64.deb].map { |s| "ScratchPad-1.0.0-#{s}" }
 sha = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2'
@@ -224,17 +249,22 @@ Dir.mktmpdir do |dir|
       fi
     }
   SH
-  run = lambda do |releases, command|
-    env = { 'TAG' => 'v1.0.0', 'RELEASES' => releases, 'SHA' => sha }
+  run = lambda do |releases, command, tag = 'v1.0.0', version = '1.0.0'|
+    env = { 'TAG' => tag, 'VERSION' => version, 'RELEASES' => releases, 'SHA' => sha }
     File.write("#{dir}/calls", '')
     _, error, status = Open3.capture3(env, 'bash', '-eo', 'pipefail', '-c', stub + publish, chdir: dir)
     expected = command ? "#{command} #{installers.join(' ')} SHA256SUMS.txt\n" : ''
     raise "Unexpected release action: #{error}" unless status.success? == !!command && File.read("#{dir}/calls") == expected
   end
   installers.each { |name| File.write("#{dir}/#{name}", name) }
+  raise 'Publish must name the installers from the version output' \
+    unless release.dig('publish', 'steps').last.dig('env', 'VERSION') == '${{ needs.check.outputs.version }}'
   # A reused tag must not latch onto a stale result: only a draft whose
   # target_commitish is the built sha is refreshed; every other match refuses.
   run.call('[]', "release create v1.0.0 --draft --verify-tag --generate-notes --target #{sha}")
+  # A build-tagged release (v{version}-{build}) attaches version-only names, so
+  # the tag's build suffix never reaches a filename.
+  run.call('[]', "release create v1.0.0-2 --draft --verify-tag --generate-notes --target #{sha}", 'v1.0.0-2', '1.0.0')
   sums = installers.map { |name| "#{Digest::SHA256.hexdigest(name)}  #{name}\n" }.join
   raise 'Wrong checksums' unless File.read("#{dir}/SHA256SUMS.txt") == sums
   run.call(%([{"tag_name":"v2.0.0","draft":false}]\n[{"tag_name":"v1.0.0","draft":true,"target_commitish":"#{sha}"}]),

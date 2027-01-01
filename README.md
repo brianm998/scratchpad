@@ -77,13 +77,15 @@ runs the tests, builds the four installers (`package.yml`) and creates a draft
 GitHub release.
 
 1. **Dry run.** On GitHub, open Actions → Release → **Run workflow**, pick the branch
-   and enter a version such as `1.2.3`. It tests and packages the installers but
-   creates no release; the installers are attached to the run as artifacts.
+   and enter a version such as `1.2.3`, with an optional build number such as `4`.
+   `dry_run` defaults to true, so a manual run never uploads. It tests and packages
+   the installers but creates no release; the installers are attached to the run as
+   artifacts.
 2. **Tag.** Tag a commit that is on `main` and push the tag:
 
    ```sh
-   git tag v1.2.3 <commit>
-   git push origin v1.2.3
+   git tag -a v1.2.3-1 <commit>
+   git push origin v1.2.3-1
    ```
 
    The workflow fails if the tagged commit is not on `main`.
@@ -95,17 +97,22 @@ GitHub release.
    the generated notes if you like.
 5. **Publish.** Press **Publish release**.
 
-The tag sets the version: `v1.2.3` builds `1.2.3`, ignoring `scratchpad.version` in
-`gradle.properties`. The tag must be `vX.Y.Z` with X from 1 to 255, Y from 0 to 255
-and Z from 0 to 65535, no leading zeros (so `v1.2.3` is accepted; `v1.2`,
-`v1.2.3-rc1` and `v01.2.3` are not). The dry run takes the same form without the `v`.
+The tag sets the version: `v1.2.3-1` builds `1.2.3` build `1`, ignoring
+`scratchpad.version` in `gradle.properties`. The tag must be `vX.Y.Z` or
+`vX.Y.Z-B` with X from 1 to 255, Y from 0 to 255 and Z from 0 to 65535, no leading
+zeros, and B a positive integer with no leading zeros (so `v1.2.3` and `v1.2.3-4` are
+accepted; `v1.2`, `v1.2.3-rc1`, `v1.2.3-04` and `v01.2.3` are not). Every build of a
+version gets its own tag, so a failed build costs a new tag instead of deleting and
+re-pushing one; the installer names keep the version alone (`ScratchPad-1.2.3-*`), never
+the build suffix. The dry run takes the same version in its `version` input, without
+the `v`, plus the build in its optional `build` input.
 
 If a run fails, read its log, fix the cause on `main` (or re-run the failed jobs if it
 was a flake). While the release is still a draft, re-running the workflow for the
 same tag refreshes the draft's files. If the tag itself is wrong or the fix needs a
-new commit, delete the tag (`git push origin :refs/tags/v1.2.3` and `git tag -d
-v1.2.3`) and the draft, then tag again. The workflow never modifies a published
-release; to fix one, publish a new version.
+new commit, delete the tag (`git push origin :refs/tags/v1.2.3-1` and `git tag -d
+v1.2.3-1`) and the draft, then tag again — or simply tag the next build number. The
+workflow never modifies a published release; to fix one, publish a new version.
 
 ## Data location
 

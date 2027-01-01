@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # ScratchPad's release train: the desktop app, the one product this repository ships.
 # The `Release` workflow (.github/workflows/release.yml) runs on a `v*` tag push or a
-# manual dispatch (its lines 3-11) and ends in a draft GitHub release (its lines 89-90);
+# manual dispatch (its lines 3-20) and ends in a draft GitHub release (its lines 102-153);
 # this file tells MASON the tag pattern, the version and build sources, the expected
 # assets and the notes style. Format: MASON's docs/releases.md, "Release configuration";
 # every key here is one its parser (crates/releases/src/config.rs) accepts, and unknown
@@ -41,16 +41,17 @@ scheme = "semver"
 input = "build"
 floor = 0
 
-# The `Release` workflow is this train's provider workflow. It declares a `version`
-# dispatch input (release.yml:7-11) and no `build` and no `dry_run` input; `dry_run` is
-# named here so MASON knows which input would carry the flag, and a dispatched run creates
-# no tag and no release anyway, because `publish` is push-only (release.yml:57).
+# The `Release` workflow is this train's provider workflow. Its dispatch declares
+# `version`, `build` and `dry_run` inputs (release.yml:6-20) and its `check` job
+# passes `version` and `build` on as outputs (release.yml:50-54); `dry_run` is named
+# here so MASON knows which input carries the flag, and a dispatched run creates no tag
+# and no release anyway, because `publish` is push-only (release.yml:111-120).
 [train.github]
 workflows = [{ file = ".github/workflows/release.yml", required = true }]
 version = "version"
 dry_run = "dry_run"
 
-# What the workflow attaches to the draft (release.yml:78-80), the installer names from
+# What the workflow attaches to the draft (release.yml:136-141), the installer names from
 # docs/decisions/4373-installer-names.md:6-9 and the targets package.yml's matrix builds.
 [train.assets]
 patterns = [
