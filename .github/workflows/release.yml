@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Installer version (X.Y.Z)
+        description: Semantic version without a leading v, such as 0.1.0
         required: true
         type: string
       build:

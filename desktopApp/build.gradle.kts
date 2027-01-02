@@ -33,6 +33,10 @@ val stageLicense by tasks.registering(Sync::class) {
 
 fun macSetting(name: String) = providers.gradleProperty(name).orElse(providers.environmentVariable(name))
 
+// scratchpad.version is any semantic version. The installers' own version fields
+// take numbers only, so they get its X.Y.Z part, without -pre-release or +build.
+val installerVersion = providers.gradleProperty("scratchpad.version").get().substringBefore('+').substringBefore('-')
+
 compose.desktop {
     application {
         mainClass = "scratchpad.desktop.MainKt"
@@ -47,7 +51,7 @@ compose.desktop {
             appResourcesRootDir.set(layout.dir(stageLicense.map { it.destinationDir }))
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "ScratchPad"
-            packageVersion = providers.gradleProperty("scratchpad.version").get()
+            packageVersion = installerVersion
             description = "A scratchpad for notes, with attachments and editing modes"
             vendor = "ScratchPad"
             modules("java.sql", "jdk.unsupported")
@@ -69,9 +73,19 @@ compose.desktop {
                         teamID.set(macSetting("APPLE_TEAM_ID"))
                     }
                 }
+                // Compose and jpackage refuse a macOS version that starts with 0, though
+                // macOS itself allows one. Give them 1.Y.Z to build with, and put the real
+                // version in Info.plist below.
+                val isZeroMajor = installerVersion.startsWith("0.")
+                if (isZeroMajor) packageVersion = "1." + installerVersion.removePrefix("0.")
                 infoPlist {
                     // jpackage writes no display name, and dockName only sets CFBundleName.
-                    extraKeysRawXml = "<key>CFBundleDisplayName</key><string>ScratchPad</string>"
+                    val displayName = "<key>CFBundleDisplayName</key><string>ScratchPad</string>"
+                    // These keys follow the ones Compose writes, and the last of two equal keys
+                    // counts. scripts/ci/smoke-macos.sh checks the version of the installed app.
+                    val realVersion = listOf("CFBundleShortVersionString", "CFBundleVersion")
+                        .joinToString("") { "<key>$it</key><string>$installerVersion</string>" }
+                    extraKeysRawXml = if (isZeroMajor) displayName + realVersion else displayName
                 }
             }
             windows {

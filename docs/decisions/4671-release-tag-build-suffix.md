@@ -46,3 +46,21 @@ A malformed tag or build fails with one stderr line naming both accepted forms,
 the bounds and the offending value, and exits non-zero — the same failure style
 as before, because a misread tag becomes a wrongly named installer that users
 download.
+
+**Superseded in part, 2027-01-01 (owner): any semantic version is accepted.** The
+bounds on `X`, `Y` and `Z` above, and the refusal of a pre-release such as
+`1.2.3-rc1`, no longer apply: `scripts/release-version.sh` takes any valid semantic
+version, `0.1.0` included, so a first release need not be called 1.0.0. The rules for
+the build number and the two-line output stay. What follows from it:
+
+- The installers' version fields take numbers only, so they get the `X.Y.Z` part;
+  file names and the tag keep the full version. Installers of `1.0.0-rc.1` and `1.0.0`
+  therefore look like the same version to Windows and to `apt`.
+- Compose and jpackage refuse a macOS version that starts with 0.
+  `desktopApp/build.gradle.kts` has them build `0.Y.Z` as `1.Y.Z` and overrides both
+  version keys in `Info.plist` with the real one; `scripts/ci/smoke-macos.sh` checks
+  the installed app.
+- A version above `255.255.65535` passes the script and then fails in the Windows
+  packaging job, before anything is uploaded.
+- MASON itself still cuts only plain `X.Y.Z` versions. A tag such as `v1.0.0-4` reads
+  as version `1.0.0`, build 4; the dispatch inputs, not the tag, decide.
