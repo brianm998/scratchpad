@@ -102,10 +102,12 @@ in it makes a build public — publication stays with the owner.
 5. **Publish.** Press **Publish release**.
 
 The tag sets the version: `v1.2.3-1` builds `1.2.3` build `1`, ignoring
-`scratchpad.version` in `gradle.properties`. The tag must be `vX.Y.Z` or
-`vX.Y.Z-B` with X from 1 to 255, Y from 0 to 255 and Z from 0 to 65535, no leading
-zeros, and B a positive integer with no leading zeros (so `v1.2.3` and `v1.2.3-4` are
-accepted; `v1.2`, `v1.2.3-rc1`, `v1.2.3-04` and `v01.2.3` are not). Every build of a
+`scratchpad.version` in `gradle.properties`. The version can be any
+[semantic version](https://semver.org) (so `0.1.0`, `1.2.3` and `1.2.3-rc.1` are
+accepted; `1.2`, `01.2.3` and `v1.2.3` are not), and the build is a positive integer
+without leading zeros. Two limits sit outside this repository's check: MASON cuts only
+plain `X.Y.Z` versions, and the Windows installer allows at most `255.255.65535`. The
+version fields inside the installers hold the `X.Y.Z` part only. Every build of a
 version gets its own tag, so a failed build costs a new tag instead of deleting and
 re-pushing one; the installer names keep the version alone (`ScratchPad-1.2.3-*`), never
 the build suffix. The dry run takes the same version in its `version` input, without

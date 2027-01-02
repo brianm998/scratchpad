@@ -56,7 +56,7 @@ raise 'Only the arm64 row may go without apple_silicon' \
 rows.each do |row|
   suffix, arch = targets.delete(row.fetch('runner')) || raise('Unexpected runner')
   raise 'Wrong architecture' unless row['arch'] == arch
-  ['', '1.0.0', '2.3.4'].each do |version|
+  ['', '1.0.0', '2.3.4', '0.1.0', '1.0.0-rc.1+5'].each do |version|
     Dir.mktmpdir do |dir|
       env = { 'VERSION' => version, 'TARGET' => row.fetch('target'),
               'FORMAT' => row.fetch('format'), 'GITHUB_OUTPUT' => 'output' }
@@ -195,32 +195,35 @@ end
 # real build runs on is built here the same way (v{version}-{build}), and the
 # check job compares it to the dispatched ref.
 require 'digest'
-def validate(event, value, expected, build = nil)
-  env = { 'GITHUB_EVENT_NAME' => event, 'GITHUB_REF_NAME' => value, 'VERSION' => value }
+def validate(version, build = nil)
+  env = { 'VERSION' => version }
   env['BUILD'] = build if build
-  output, error, status = Open3.capture3(env, 'bash', 'scripts/release-version.sh')
-  if expected
-    lines = output.lines.map(&:chomp)
-    raise "Wrong version for #{value}" unless status.success? && lines == [expected, build].compact
-  else
-    raise "Expected version error for #{value}" \
-      unless !status.success? && error.include?('vX.Y.Z') && error.include?(value)
-  end
+  Open3.capture3(env, 'bash', 'scripts/release-version.sh')
 end
 
-validate('workflow_dispatch', '1.0.0', '1.0.0')
-validate('workflow_dispatch', '1.0.0', '1.0.0', '7')
-validate('workflow_dispatch', '255.255.65535', '255.255.65535')
-validate('workflow_dispatch', '1.2.3', '1.2.3', '4')
-validate('workflow_dispatch', '1.0.0', '1.0.0', '2')
-validate('workflow_dispatch', '255.255.65535', '255.255.65535', '9')
-# Refusals: bad versions, with or without a leading v, and bad builds.
-[['v1.0', nil], ['v0.9.0', nil], ['v1.0.0-rc1', nil], ['v256.0.0', nil],
- ['v1.256.0', nil], ['v1.0.65536', nil], ['v1.00.0', nil],
- ['v1.0.18446744073709551616', nil], ['1.2.3-', nil],
- ['1.2.3', '0'], ['1.2.3', '04'], ['01.2.3', '4'], ['256.1.2', '4'],
- ['1.2.65536', '4'], ['1.2.3', '4-5']].each do |value, build|
-  validate('workflow_dispatch', value, nil, build)
+# Any semantic version passes unchanged (the examples of semver.org among them).
+%w[0.1.0 0.0.0 0.0.4 1.0.0 1.2.3 10.20.30 255.255.65535 256.0.0 1.256.0 1.0.65536
+   1.0.18446744073709551616 1.0.0-alpha 1.0.0-alpha.1 1.0.0-rc1 1.0.0-rc.1 1.0.0-0A.is.legal
+   1.0.0-alpha0.valid 1.0.0--- 1.2.3----RC-SNAPSHOT.12.9.1--.12 1.2.3-4-5 1.0.0+5
+   1.0.0+0.build.1-rc.10000aaa-kk-0.1 1.0.0-rc.1+build.1].each do |version|
+  [nil, '1', '42'].each do |build|
+    output, error, status = validate(version, build)
+    raise "Wrong version for #{version} build #{build}: #{error}" \
+      unless status.success? && output.lines.map(&:chomp) == [version, build].compact
+  end
+end
+# Everything else is refused, and the message names the value.
+['', '1', '1.2', '1.2.3.4', 'v1.2.3', '01.2.3', '1.02.3', '1.2.03', '1.2.3-', '1.2.3+', '1.2.3-01',
+ '1.2.3-rc.01', '1.2.3-rc..1', '1.2.3-rc_1', '1.2.3+a+b', '1.2.3+a_b', '-1.2.3', ' 1.2.3', '1.2.3 ',
+ "1.2.3\n4", "1.2.3\n", '1.2.3-é', '1.2.3;ls', '1.2.3/..', 'alpha'].each do |version|
+  output, error, status = validate(version)
+  raise "Expected version error for #{version.inspect}" \
+    unless !status.success? && output.empty? && error.include?('semantic version') && error.include?(version)
+end
+%w[0 04 -1 4-5 1.0 x].each do |build|
+  output, error, status = validate('1.2.3', build)
+  raise "Expected build error for #{build}" \
+    unless !status.success? && output.empty? && error.include?('build number') && error.include?(build)
 end
 
 # The dispatch inputs and the check job's outputs are what the sibling release
@@ -348,6 +351,11 @@ Dir.mktmpdir do |dir|
   status, out, error, written = run_validate.call('1.0.0', '3', 'tag', 'v1.0.0-3')
   raise "A dispatch on its own tag must pass: #{error}\n#{out}" unless status.success?
   raise 'Wrong check outputs' unless written == "version=1.0.0\nbuild=3\n"
+  [['0.1.0', '1'], ['1.0.0-rc.1', '2']].each do |version, build|
+    status, _out, error, written = run_validate.call(version, build, 'tag', "v#{version}-#{build}")
+    raise "#{version} was refused: #{error}" \
+      unless status.success? && written == "version=#{version}\nbuild=#{build}\n"
+  end
   status, _out, error, written = run_validate.call('1.0.0', nil, 'branch', 'main')
   raise "A dry run on a branch must pass: #{error}" unless status.success?
   raise 'Wrong check outputs' unless written == "version=1.0.0\nbuild=\n"

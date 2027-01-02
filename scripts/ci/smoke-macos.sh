@@ -16,6 +16,13 @@ exename=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$installed/Con
 exe="$installed/Contents/MacOS/$exename"
 [[ -x "$exe" ]] || { echo "error: launcher $exe missing" >&2; exit 1; }
 echo "Launcher: $exe ($(uname -m))"
+# The app must carry the version in the installer's name, as X.Y.Z: for 0.Y.Z
+# desktopApp/build.gradle.kts has to override the version the packager writes.
+want=$(basename "$dmg" | sed -E 's/^ScratchPad-([0-9]+\.[0-9]+\.[0-9]+).*/\1/')
+for key in CFBundleShortVersionString CFBundleVersion; do
+  got=$(/usr/libexec/PlistBuddy -c "Print :$key" "$installed/Contents/Info.plist")
+  [[ "$got" == "$want" ]] || { echo "error: $key is $got, expected $want" >&2; exit 1; }
+done
 if [[ ${SIGNED:-false} == true ]]; then
   codesign --verify --deep --strict "$installed"
   spctl --assess --type execute "$installed"
